@@ -1,5 +1,6 @@
-// 페이지가 열리면 뒤에서 위쪽 문장부터 미리 번역해 두고,
-// 문장을 누르면 숨겨 둔 번역을 바로 보여준다. 다시 누르면 숨긴다.
+// 화면에 보이는 문장과 그 조금 아래까지만 미리 번역해 두고, 스크롤하면 앞쪽을 계속 번역한다.
+// (긴 글을 끝까지 안 읽으면 아래쪽은 번역하지 않아 무료 한도를 아낀다.)
+// 문장을 누르면 숨겨 둔 번역을 바로 보여주고, 다시 누르면 숨긴다.
 // 아직 번역이 안 끝난 문장을 누르면 그 문장을 먼저 번역한다.
 (() => {
   const container = document.querySelector("[data-translate-url]");
@@ -9,7 +10,8 @@
   const errorBox = document.querySelector("[data-translate-error]");
   const toggleAllButton = document.querySelector("[data-toggle-all]");
   const lines = Array.from(container.querySelectorAll(".line"));
-  const PREFETCH_BATCH = 50; // 미리 번역할 때 한 번에 보내는 문장 수
+  const CHUNK = 30; // 미리 번역할 때 한 번에 보내는 문장 수
+  const LOOKAHEAD = "0px 0px 150% 0px"; // 화면 1.5개 아래까지 미리 번역
   const MAX_BATCH = 200; // 서버의 한 번 요청 최대 문장 수와 같다
   const pending = new Map(); // 문장 번호 -> 번역 중인 요청
 
@@ -66,15 +68,31 @@
     return Promise.all(waits);
   }
 
-  // 위에서부터 차례로 미리 번역한다. 실패하면 멈추고, 누를 때 다시 시도한다.
-  async function prefetch() {
-    for (let start = 0; start < lines.length; start += PREFETCH_BATCH) {
-      try {
-        await ensureTranslated(lines.slice(start, start + PREFETCH_BATCH), PREFETCH_BATCH);
-      } catch {
-        return;
-      }
+  // 문장을 CHUNK개씩 묶고, 묶음의 첫 문장이 화면 근처(LOOKAHEAD)에 들어오면 그 묶음을 번역한다.
+  // 실패하면 그 묶음은 누를 때 다시 시도한다.
+  function startPrefetch() {
+    const chunks = [];
+    for (let start = 0; start < lines.length; start += CHUNK) {
+      chunks.push(lines.slice(start, start + CHUNK));
     }
+    const chunkOf = new Map(chunks.map((chunk) => [chunk[0], chunk]));
+    const prefetchChunk = (chunk) => ensureTranslated(chunk).catch(() => {});
+
+    if (!("IntersectionObserver" in window)) {
+      chunks.forEach(prefetchChunk);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          observer.unobserve(entry.target);
+          prefetchChunk(chunkOf.get(entry.target));
+        }
+      },
+      { rootMargin: LOOKAHEAD },
+    );
+    chunkOf.forEach((_, firstLine) => observer.observe(firstLine));
   }
 
   function updateToggleAll() {
@@ -132,5 +150,5 @@
   });
   toggleAllButton.addEventListener("click", toggleAll);
 
-  prefetch();
+  startPrefetch();
 })();
