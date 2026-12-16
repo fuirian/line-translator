@@ -1,7 +1,16 @@
-import pytest
+import os
 
-from app.fetcher import FetchedPage
-from app.main import app
+# 기본은 SQLite 메모리 DB. TEST_DATABASE_URL을 주면 그 PostgreSQL로 테스트한다 (CI).
+# 앱을 불러오기 전에 설정해야 한다.
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL or "sqlite://"
+
+import pytest  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+from app.db import Base, Database  # noqa: E402
+from app.fetcher import FetchedPage  # noqa: E402
+from app.main import app  # noqa: E402
 
 ARTICLE_HTML = """<!DOCTYPE html>
 <html lang="en"><head><title>Test Article | Example News</title></head>
@@ -53,3 +62,34 @@ def fake_fetch():
     app.state.fetch_html = _fetch
     yield calls
     app.state.fetch_html = original
+
+
+@pytest.fixture(scope="session")
+def postgres_db():
+    """PostgreSQL은 테스트 시작 때 한 번만 비우고 마이그레이션을 적용한다."""
+    if not TEST_DATABASE_URL:
+        yield None
+        return
+    db = Database(TEST_DATABASE_URL)
+    with db.engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    db.migrate()
+    yield db
+    db.engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def fresh_db(postgres_db):
+    """테스트마다 빈 DB. PostgreSQL이면 모든 테이블을 비운다."""
+    if postgres_db is not None:
+        db = postgres_db
+        tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+        with db.engine.begin() as conn:
+            conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    else:
+        db = Database("sqlite://")
+        db.create_tables()
+    original = app.state.db
+    app.state.db = db
+    yield db
+    app.state.db = original

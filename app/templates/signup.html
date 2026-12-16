@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}회원가입 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="auth card">
+  <h1>회원가입</h1>
+  <p class="muted">가입하지 않아도 번역은 쓸 수 있어요. 가입하면 지금까지 등록한 링크도 계정으로 옮겨져요.</p>
+  <form method="post" action="{{ url_for('signup') }}" class="auth-form">
+    <label>이메일
+      <input type="email" name="email" value="{{ email }}" autocomplete="email" required maxlength="254" autofocus>
+    </label>
+    <label>비밀번호
+      <input type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="password-hint">
+      <span id="password-hint" class="hint">8자 이상</span>
+    </label>
+    <label>비밀번호 확인
+      <input type="password" name="password_confirm" autocomplete="new-password" required minlength="8" maxlength="128">
+    </label>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button type="submit">가입하기</button>
+  </form>
+  <p class="muted">이미 계정이 있나요? <a href="{{ url_for('login') }}">로그인</a></p>
+</section>
+{% endblock %}

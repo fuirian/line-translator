@@ -16,9 +16,14 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY app ./app
+COPY alembic.ini ./
+COPY migrations ./migrations
+
+# SQLite DB 파일을 둘 폴더 (배포에서는 DATABASE_URL로 외부 DB를 쓰는 걸 권장)
+RUN mkdir -p /app/data
 
 # root가 아닌 사용자로 실행한다.
-RUN useradd --create-home --uid 10001 appuser
+RUN useradd --create-home --uid 10001 appuser && chown appuser /app/data
 USER appuser
 
 EXPOSE 8000

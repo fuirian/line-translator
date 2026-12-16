@@ -9,6 +9,17 @@
 <body>
   <header class="site-header">
     <a class="logo" href="{{ url_for('index') }}">한 줄 번역기</a>
+    <nav class="account">
+      {% if request.state.user %}
+      <span class="account-email">{{ request.state.user.email }}</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <button type="submit" class="link-button">로그아웃</button>
+      </form>
+      {% else %}
+      <a href="{{ url_for('login') }}">로그인</a>
+      <a class="account-signup" href="{{ url_for('signup') }}">회원가입</a>
+      {% endif %}
+    </nav>
   </header>
   <main class="container">
     {% block content %}{% endblock %}
