@@ -2,7 +2,7 @@
 
 외국어 웹 페이지 링크를 붙여넣으면, 본문을 **한 줄씩 원문과 번역을 나란히** 보여주는 웹 앱입니다.
 
-> 🚧 개발 초기 단계예요. 지금은 링크 등록 화면까지 만들어져 있어요.
+> 🚧 개발 초기 단계예요. 지금은 링크를 넣으면 본문을 한 문장씩 원문과 번역으로 보여주는 데까지 만들어져 있어요.
 
 ## 주요 기능 (계획)
 
@@ -27,6 +27,7 @@
 
 - 백엔드: Python 3.12, FastAPI
 - 화면: Jinja2 템플릿 + CSS
+- 번역: DeepL API (나중에 유료 회원용 LLM 번역 추가 예정)
 - 테스트: pytest
 
 번역 API, DB, 인증 등은 아직 정하지 않았어요. 자세한 상태는 [CLAUDE.md](CLAUDE.md)에 있어요.
@@ -41,6 +42,12 @@ uvicorn app.main:app --reload
 ```
 
 브라우저에서 http://localhost:8000 을 열면 링크 등록 화면이 나와요.
+
+### 번역 켜기 (DeepL)
+
+1. [DeepL API](https://www.deepl.com/pro-api)에서 무료 플랜(API Free)에 가입하고 API 키를 발급받아요. 무료 키는 끝이 `:fx`예요.
+2. `.env.example`을 복사해 `.env`를 만들고 `DEEPL_API_KEY=` 뒤에 키를 넣어요. `.env`는 커밋되지 않아요.
+3. 서버를 다시 켜면 원문 아래에 번역이 함께 나와요. 키가 없으면 원문만 보여요.
 
 테스트는 `pytest`, 린트는 `ruff check .`로 돌려요. PR을 열면 GitHub Actions가 둘 다 자동으로 돌려요.
 

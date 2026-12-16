@@ -18,6 +18,28 @@ and they recorded every jump in a notebook.</p>
 </body></html>"""
 
 
+class FakeTranslator:
+    name = "fake"
+
+    def __init__(self):
+        self.calls = []
+
+    async def translate(self, texts, target_lang, source_lang=None):
+        self.calls.append(list(texts))
+        return [f"[{target_lang}] {t}" for t in texts]
+
+
+@pytest.fixture(autouse=True)
+def fake_translator():
+    """기본은 가짜 번역기. 실제 DeepL을 부르지 않는다."""
+    translator = FakeTranslator()
+    original = (app.state.translator, app.state.target_lang)
+    app.state.translator = translator
+    app.state.target_lang = "ko"
+    yield translator
+    app.state.translator, app.state.target_lang = original
+
+
 @pytest.fixture(autouse=True)
 def fake_fetch():
     """테스트에서는 실제 인터넷에 접속하지 않는다."""

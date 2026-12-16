@@ -38,8 +38,9 @@
 | 문장 분리 | pysbd (지원 언어), 그 외 언어는 문장부호 기준 규칙. 한국어 원문(kss)은 필요해지면 추가 |
 | DB | TBD (지금은 메모리 저장소 `app/store.py`) |
 | 인증 / 결제 | TBD |
-| 기계번역 API (Papago, DeepL, Google 등) | TBD |
-| LLM 제공자 | TBD |
+| 기계번역 API | DeepL API (무료 플랜으로 시작, 월 50만 자). 키는 `.env`의 `DEEPL_API_KEY`. 키가 없으면 원문만 표시 |
+| 번역 구조 | `app/translation/`의 `Translator` 인터페이스. 엔진을 `CachedTranslator`로 감싸 같은 문장은 다시 번역하지 않음. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
+| LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
 | 배포 | TBD |
 
 ### 폴더 구조
@@ -47,7 +48,9 @@
 - `app/url_validation.py`: 링크 형식 검증, 내부 주소 차단
 - `app/fetcher.py`: 링크 HTML 가져오기 (DNS 결과·리다이렉트마다 내부 주소 재검사, 크기·시간 제한)
 - `app/extract.py`: 본문 추출
-- `app/sentences.py`: 문장 분리
+- `app/sentences.py`: 문장 분리 (중국어·일본어는 。！？ 기준도 처리)
+- `app/translation/`: 번역 엔진 인터페이스, DeepL 엔진, 번역 캐시
+- `app/config.py`: 환경 변수 (`.env`)
 - `app/store.py`: 링크 저장소 (임시 메모리)
 - `app/templates/`, `app/static/`: 화면 템플릿과 CSS
 - `tests/`: pytest 테스트

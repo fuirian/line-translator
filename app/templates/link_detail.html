@@ -9,7 +9,7 @@
     <h1>{{ content.title if content and content.title else "제목 없음" }}</h1>
     <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.url }}</a>
     {% if content %}
-    <p class="meta">문장 {{ content.sentence_count }}개{% if content.lang %} · 언어 {{ content.lang }}{% endif %} · 번역은 다음 단계에서 붙어요</p>
+    <p class="meta">문장 {{ content.sentence_count }}개{% if content.lang %} · 원문 {{ content.lang }}{% endif %}{% if translations_enabled %} → {{ target_lang }}{% endif %}</p>
     {% endif %}
   </header>
 
@@ -21,14 +21,28 @@
     · <a class="secondary" href="{{ url_for('index') }}">다른 링크 등록하기</a>
   </div>
   {% else %}
-  {% set ns = namespace(n=0) %}
-  {% for paragraph in content.paragraphs %}
+  {% if not translations_enabled %}
+  <div class="card notice">
+    <p>번역 API 키가 설정되지 않아서 원문만 보여드려요.</p>
+    <p class="muted">.env 파일에 DEEPL_API_KEY를 넣고 서버를 다시 켜면 번역이 함께 나와요.</p>
+  </div>
+  {% elif translation_error %}
+  <div class="card notice" role="alert">
+    <p>{{ translation_error }}</p>
+    <p class="muted">원문만 먼저 보여드려요.</p>
+    <a class="secondary" href="{{ url_for('link_detail', link_id=link.id) }}">다시 시도</a>
+  </div>
+  {% endif %}
+
+  {% for paragraph in lines %}
   <section class="paragraph">
-    {% for sentence in paragraph %}
-    {% set ns.n = ns.n + 1 %}
-    <div class="line" id="s{{ ns.n }}">
-      <span class="line-no">{{ ns.n }}</span>
-      <p class="original">{{ sentence }}</p>
+    {% for n, original, translated in paragraph %}
+    <div class="line" id="s{{ n }}">
+      <span class="line-no">{{ n }}</span>
+      <div class="line-body">
+        <p class="original">{{ original }}</p>
+        {% if translated %}<p class="translated" lang="{{ target_lang }}">{{ translated }}</p>{% endif %}
+      </div>
     </div>
     {% endfor %}
   </section>

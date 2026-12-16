@@ -35,12 +35,35 @@ def extract_article(html: str, url: str | None = None) -> Article:
         paragraphs = _with_readability(html)
     if _too_short(paragraphs):
         raise ExtractionError("본문을 찾지 못했어요.")
-    return Article(title=_title(html), paragraphs=paragraphs, lang=detect_lang(html))
+    lang = detect_lang(html) or guess_lang(" ".join(paragraphs))
+    return Article(title=_title(html), paragraphs=paragraphs, lang=lang)
 
 
 def detect_lang(html: str) -> str | None:
     match = _LANG_RE.search(html[:5000])
     return match.group(1).lower() if match else None
+
+
+def guess_lang(text: str) -> str | None:
+    """html lang 속성이 없을 때 글자 종류로 대략 추측한다 (한중일 구분용)."""
+    sample = text[:3000]
+    counts = {"ko": 0, "ja": 0, "zh": 0, "latin": 0}
+    for ch in sample:
+        code = ord(ch)
+        if 0xAC00 <= code <= 0xD7A3:
+            counts["ko"] += 1
+        elif 0x3040 <= code <= 0x30FF:
+            counts["ja"] += 1
+        elif 0x4E00 <= code <= 0x9FFF:
+            counts["zh"] += 1
+        elif ch.isascii() and ch.isalpha():
+            counts["latin"] += 1
+    if counts["ja"] > 0 and counts["ja"] + counts["zh"] > counts["latin"]:
+        return "ja"  # 일본어는 한자와 가나를 섞어 쓴다
+    best = max(counts, key=counts.get)
+    if counts[best] == 0 or best == "latin":
+        return None
+    return best
 
 
 def _too_short(paragraphs: list[str]) -> bool:

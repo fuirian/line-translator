@@ -15,7 +15,8 @@ PYSBD_LANGS = {
     "ja", "kk", "mr", "my", "nl", "pl", "ru", "sk", "ur", "zh",
 }  # fmt: skip
 DEFAULT_LANG = "en"
-_FALLBACK_RE = re.compile(r"(?<=[.!?。！？])\s+")
+# 서양 문장부호는 뒤에 공백이 있을 때, 한중일 문장부호는 공백 없이도 나눈다.
+_FALLBACK_RE = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])\s*")
 # 각주 표시: [1], [a], [citation needed]
 _FOOTNOTE_RE = re.compile(r"\[[^\]]{1,30}\]")
 _LEADING_FOOTNOTES_RE = re.compile(r"^(?:\[[^\]]{1,30}\]\s*)+")

@@ -15,6 +15,8 @@ class Content:
     title: str
     lang: str | None
     paragraphs: list[list[str]]  # 문단마다 문장 목록
+    # 대상 언어별 번역. paragraphs와 같은 모양이다.
+    translations: dict[str, list[list[str]]] = field(default_factory=dict)
 
     @property
     def sentence_count(self) -> int:

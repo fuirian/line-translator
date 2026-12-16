@@ -173,3 +173,13 @@ body {
 }
 
 .notice p:first-child { font-weight: 600; margin-top: 0; }
+
+.line-body { flex: 1; min-width: 0; }
+
+.translated {
+  margin: 4px 0 0;
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.notice { margin-bottom: 24px; }
