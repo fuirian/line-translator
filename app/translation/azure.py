@@ -1,0 +1,60 @@
+"""Microsoft Azure AI Translator 번역 엔진 (Text Translation v3).
+
+문서: https://learn.microsoft.com/azure/ai-services/translator/text-translation/reference/v3/translate
+무료 등급(F0)은 월 200만 자. 요청 하나에 최대 1,000개 문장, 5만 자.
+F0은 분당 약 3만 3천 자를 넘으면 429를 돌려주므로 요청을 작게 나눈다.
+"""
+
+from __future__ import annotations
+
+import httpx
+
+from app.translation.base import COOLDOWN_QUOTA, HttpTranslator, TranslationError, common_error
+
+URL = "https://api.cognitive.microsofttranslator.com/translate"
+
+
+class AzureTranslator(HttpTranslator):
+    name = "azure"
+    max_texts = 100
+    max_chars = 10_000
+
+    def __init__(
+        self, api_key: str, region: str | None = None, client: httpx.AsyncClient | None = None
+    ) -> None:
+        super().__init__(client)
+        self._api_key = api_key
+        self._region = region
+
+    async def send(self, client, texts, target_lang, source_lang):
+        params = {"api-version": "3.0", "to": _azure_lang(target_lang), "textType": "plain"}
+        if source_lang:
+            params["from"] = _azure_lang(source_lang)
+        headers = {"Ocp-Apim-Subscription-Key": self._api_key}
+        if self._region:
+            headers["Ocp-Apim-Subscription-Region"] = self._region
+        return await client.post(
+            URL, params=params, headers=headers, json=[{"Text": t} for t in texts]
+        )
+
+    def parse(self, res):
+        return [item["translations"][0]["text"] for item in res.json()]
+
+    def error_for(self, res):
+        code = _error_code(res)
+        if code == 403001:
+            return TranslationError("Azure 무료 번역 한도를 다 썼어요.", COOLDOWN_QUOTA)
+        return common_error(res.status_code, self.name)
+
+
+def _error_code(res: httpx.Response) -> int | None:
+    try:
+        return int(res.json()["error"]["code"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _azure_lang(lang: str) -> str:
+    # Azure는 중국어 간체/번체를 구분한다.
+    lang = lang.lower()
+    return {"zh": "zh-Hans"}.get(lang, lang)

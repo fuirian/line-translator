@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -18,6 +19,8 @@ from app.translation import TranslationError, build_translator
 from app.url_validation import InvalidUrlError, normalize_url
 
 BASE_DIR = Path(__file__).resolve().parent
+VISITOR_COOKIE = "lt_visitor"
+VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 MAX_SENTENCES_PER_REQUEST = 200
 
 app = FastAPI(title="한 줄 번역기")
@@ -48,13 +51,24 @@ def register_link(request: Request, url: str = Form("")):
             status_code=400,
         )
 
-    link = store.add(normalized)
-    return RedirectResponse(request.url_for("link_detail", link_id=link.id), status_code=303)
+    # 가입 없이도 내가 등록한 링크와 번역은 나만 보도록 방문자 쿠키로 구분한다.
+    visitor = request.cookies.get(VISITOR_COOKIE) or secrets.token_urlsafe(24)
+    link = store.add(normalized, owner=visitor)
+    response = RedirectResponse(request.url_for("link_detail", link_id=link.id), status_code=303)
+    response.set_cookie(
+        VISITOR_COOKIE,
+        visitor,
+        max_age=VISITOR_COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+    return response
 
 
 @app.get("/links/{link_id}", response_class=HTMLResponse, name="link_detail")
 async def link_detail(request: Request, link_id: str) -> HTMLResponse:
-    link = store.get(link_id)
+    link = store.get(link_id, request.cookies.get(VISITOR_COOKIE))
     if link is None:
         raise HTTPException(status_code=404, detail="링크를 찾을 수 없어요.")
 
@@ -86,9 +100,11 @@ class TranslateRequest(BaseModel):
 
 
 @app.post("/links/{link_id}/translations", name="translate_sentences")
-async def translate_sentences(link_id: str, body: TranslateRequest) -> JSONResponse:
-    """누른 문장만 번역해서 돌려준다. 이미 번역한 문장은 다시 번역하지 않는다."""
-    link = store.get(link_id)
+async def translate_sentences(
+    request: Request, link_id: str, body: TranslateRequest
+) -> JSONResponse:
+    """요청한 문장만 번역해서 돌려준다. 이미 번역한 문장은 다시 번역하지 않는다."""
+    link = store.get(link_id, request.cookies.get(VISITOR_COOKIE))
     if link is None or link.content is None:
         return _json_error(404, "링크를 찾을 수 없어요.")
     count = link.content.sentence_count

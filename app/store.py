@@ -32,6 +32,7 @@ class Content:
 class Link:
     id: str
     url: str
+    owner: str  # 링크를 등록한 방문자. 본인만 볼 수 있다.
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     content: Content | None = None
 
@@ -40,10 +41,14 @@ class LinkStore:
     def __init__(self) -> None:
         self._links: dict[str, Link] = {}
 
-    def add(self, url: str) -> Link:
-        link = Link(id=secrets.token_urlsafe(8), url=url)
+    def add(self, url: str, owner: str) -> Link:
+        link = Link(id=secrets.token_urlsafe(8), url=url, owner=owner)
         self._links[link.id] = link
         return link
 
-    def get(self, link_id: str) -> Link | None:
-        return self._links.get(link_id)
+    def get(self, link_id: str, owner: str | None) -> Link | None:
+        """등록한 본인에게만 링크를 돌려준다. 다른 사람에게는 없는 링크처럼 보인다."""
+        link = self._links.get(link_id)
+        if link is None or owner is None or not secrets.compare_digest(link.owner, owner):
+            return None
+        return link

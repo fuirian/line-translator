@@ -6,8 +6,11 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import app
-from app.translation import CachedTranslator, TranslationError, build_translator
-from app.translation.deepl import FREE_URL, PRO_URL, DeepLTranslator, _batches
+from app.translation import FallbackTranslator, TranslationError, build_translator
+from app.translation.azure import AzureTranslator
+from app.translation.base import COOLDOWN_QUOTA, make_batches
+from app.translation.deepl import FREE_URL, PRO_URL, DeepLTranslator
+from app.translation.google import GoogleTranslator
 
 client = TestClient(app)
 
@@ -104,24 +107,157 @@ def test_target_language_is_configurable():
     assert client.post(api, json={"indices": [0]}).json()["translations"]["0"].startswith("[ja]")
 
 
-# --- 캐시 ---
+# --- 사용자별 링크 ---
 
 
-async def test_cache_skips_already_translated_sentences(fake_translator):
-    cached = CachedTranslator(fake_translator)
-    assert await cached.translate(["a", "b", "a"], "ko") == ["[ko] a", "[ko] b", "[ko] a"]
-    assert await cached.translate(["b", "c"], "ko") == ["[ko] b", "[ko] c"]
-    assert fake_translator.calls == [["a", "b"], ["c"]]
-    await cached.translate(["a"], "ja")
-    assert fake_translator.calls[-1] == ["a"]
+def test_other_visitor_cannot_see_or_translate_my_link():
+    location, api = _register()
+    client.get(location)
+    stranger = TestClient(app)  # 쿠키가 없는 다른 방문자
+    assert stranger.get(location).status_code == 404
+    assert stranger.post(api, json={"indices": [0]}).status_code == 404
 
 
-# --- DeepL ---
+def test_same_visitor_keeps_cookie_across_links():
+    first = client.post("/links", data={"url": "https://example.com/a"}, follow_redirects=False)
+    second = client.post("/links", data={"url": "https://example.com/b"}, follow_redirects=False)
+    assert client.get(first.headers["location"]).status_code == 200
+    assert client.get(second.headers["location"]).status_code == 200
+    cookie = first.headers["set-cookie"]
+    assert "lt_visitor=" in cookie and "httponly" in cookie.lower()
 
 
-def test_build_translator_needs_key():
-    assert build_translator(Settings(deepl_api_key=None, target_lang="ko")) is None
-    assert build_translator(Settings(deepl_api_key="k:fx", target_lang="ko")) is not None
+# --- 엔진 구성 ---
+
+
+def test_build_translator_needs_a_key():
+    assert build_translator(Settings()) is None
+
+
+def test_build_translator_orders_azure_first():
+    translator = build_translator(
+        Settings(deepl_api_key="d:fx", google_translate_api_key="g", azure_translator_key="a")
+    )
+    assert [e.name for e in translator.engines] == ["azure", "deepl", "google"]
+
+
+def test_build_translator_skips_engines_without_keys():
+    translator = build_translator(Settings(deepl_api_key="d:fx"))
+    assert [e.name for e in translator.engines] == ["deepl"]
+
+
+# --- 예비 엔진으로 넘어가기 ---
+
+
+class Engine:
+    def __init__(self, name, error=None):
+        self.name = name
+        self.error = error
+        self.calls = 0
+
+    async def translate(self, texts, target_lang, source_lang=None):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return [f"{self.name}:{t}" for t in texts]
+
+
+async def test_fallback_uses_next_engine_when_quota_is_used_up():
+    now = [0.0]
+    azure = Engine("azure", TranslationError("한도", cooldown=3600))
+    deepl = Engine("deepl")
+    fallback = FallbackTranslator([azure, deepl], clock=lambda: now[0])
+
+    assert await fallback.translate(["hi"], "ko") == ["deepl:hi"]
+    # 쉬는 동안에는 Azure를 다시 부르지 않는다.
+    assert await fallback.translate(["yo"], "ko") == ["deepl:yo"]
+    assert azure.calls == 1
+    # 쉬는 시간이 지나면 다시 Azure부터 시도한다.
+    azure.error = None
+    now[0] = 3601
+    assert await fallback.translate(["hi"], "ko") == ["azure:hi"]
+
+
+async def test_fallback_raises_when_all_engines_fail():
+    fallback = FallbackTranslator(
+        [Engine("azure", TranslationError("a")), Engine("deepl", TranslationError("b"))]
+    )
+    with pytest.raises(TranslationError, match="쓸 수 있는 번역 엔진이 없어요"):
+        await fallback.translate(["hi"], "ko")
+
+
+async def test_single_engine_error_message_is_kept():
+    fallback = FallbackTranslator([Engine("deepl", TranslationError("DeepL 무료 번역 한도"))])
+    with pytest.raises(TranslationError, match="DeepL 무료 번역 한도"):
+        await fallback.translate(["hi"], "ko")
+
+
+# --- 각 엔진 요청 형식 (가짜 서버) ---
+
+
+def _mock(handler):
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+async def test_azure_request_format():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        body = json.loads(request.content)
+        return httpx.Response(
+            200, json=[{"translations": [{"text": f"번역:{b['Text']}", "to": "ko"}]} for b in body]
+        )
+
+    async with _mock(handler) as c:
+        result = await AzureTranslator("key", "koreacentral", client=c).translate(
+            ["你好。", "谢谢。"], "ko"
+        )
+
+    assert result == ["번역:你好。", "번역:谢谢。"]
+    req = seen[0]
+    assert req.url.params["to"] == "ko" and req.url.params["api-version"] == "3.0"
+    assert "from" not in req.url.params  # 원문 언어 자동 감지
+    assert req.headers["ocp-apim-subscription-key"] == "key"
+    assert req.headers["ocp-apim-subscription-region"] == "koreacentral"
+
+
+async def test_azure_quota_error():
+    def handler(request):
+        return httpx.Response(403, json={"error": {"code": 403001, "message": "quota"}})
+
+    async with _mock(handler) as c:
+        with pytest.raises(TranslationError, match="Azure 무료 번역 한도") as info:
+            await AzureTranslator("key", client=c).translate(["hi"], "ko")
+    assert info.value.cooldown == COOLDOWN_QUOTA
+
+
+async def test_google_request_format():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        body = json.loads(request.content)
+        items = [{"translatedText": f"번역:{q}"} for q in body["q"]]
+        return httpx.Response(200, json={"data": {"translations": items}})
+
+    async with _mock(handler) as c:
+        result = await GoogleTranslator("gkey", client=c).translate(["Hello."], "ko")
+
+    assert result == ["번역:Hello."]
+    assert seen[0].headers["x-goog-api-key"] == "gkey"
+    assert "key" not in seen[0].url.params  # 키를 주소에 넣지 않는다
+    assert json.loads(seen[0].content) == {"q": ["Hello."], "target": "ko", "format": "text"}
+
+
+async def test_google_quota_error():
+    def handler(request):
+        error = {"error": {"code": 403, "errors": [{"reason": "dailyLimitExceeded"}]}}
+        return httpx.Response(403, json=error)
+
+    async with _mock(handler) as c:
+        with pytest.raises(TranslationError, match="Google 번역 한도"):
+            await GoogleTranslator("gkey", client=c).translate(["hi"], "ko")
 
 
 async def test_deepl_request_format():
@@ -130,23 +266,17 @@ async def test_deepl_request_format():
     def handler(request):
         body = json.loads(request.content)
         seen.append((str(request.url), request.headers["authorization"], body))
-        return httpx.Response(
-            200,
-            json={
-                "translations": [
-                    {"detected_source_language": "ZH", "text": f"번역:{t}"} for t in body["text"]
-                ]
-            },
-        )
+        items = [{"detected_source_language": "ZH", "text": f"번역:{t}"} for t in body["text"]]
+        return httpx.Response(200, json={"translations": items})
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+    async with _mock(handler) as c:
         result = await DeepLTranslator("abc:fx", client=c).translate(["你好。", "谢谢。"], "ko")
 
     assert result == ["번역:你好。", "번역:谢谢。"]
     url, auth, body = seen[0]
     assert url == FREE_URL
     assert auth == "DeepL-Auth-Key abc:fx"
-    assert body == {"text": ["你好。", "谢谢。"], "target_lang": "KO"}  # 원문 언어는 자동 감지
+    assert body == {"text": ["你好。", "谢谢。"], "target_lang": "KO"}
 
 
 def test_deepl_pro_key_uses_pro_url():
@@ -155,18 +285,14 @@ def test_deepl_pro_key_uses_pro_url():
 
 @pytest.mark.parametrize(
     ("status", "message"),
-    [(403, "키가 올바르지"), (456, "무료 번역 한도"), (429, "너무 많아요"), (500, "DeepL 500")],
+    [(403, "키가 올바르지"), (456, "무료 번역 한도"), (429, "너무 많아요"), (500, "deepl 500")],
 )
 async def test_deepl_errors_are_friendly(status, message):
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda r: httpx.Response(status))
-    ) as c:
+    async with _mock(lambda r: httpx.Response(status)) as c:
         with pytest.raises(TranslationError, match=message):
             await DeepLTranslator("abc:fx", client=c).translate(["hi"], "ko")
 
 
 def test_batches_respect_limits():
-    batches = _batches([f"s{i}" for i in range(120)])
-    assert [len(b) for b in batches] == [50, 50, 20]
-    big = _batches(["x" * 20_000, "y" * 20_000])
-    assert len(big) == 2
+    assert [len(b) for b in make_batches([f"s{i}" for i in range(120)], 50, 10_000)] == [50, 50, 20]
+    assert len(make_batches(["x" * 6_000, "y" * 6_000], 50, 10_000)) == 2

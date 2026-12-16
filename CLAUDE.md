@@ -38,8 +38,8 @@
 | 문장 분리 | pysbd (지원 언어), 그 외 언어는 문장부호 기준 규칙. 한국어 원문(kss)은 필요해지면 추가 |
 | DB | TBD (지금은 메모리 저장소 `app/store.py`) |
 | 인증 / 결제 | TBD |
-| 기계번역 API | DeepL API (무료 플랜으로 시작, 월 50만 자). 키는 `.env`의 `DEEPL_API_KEY`. 키가 없으면 원문만 표시 |
-| 번역 구조 | 번역은 숨김이 기본이다. `reader.js`가 화면에 보이는 문장과 화면 1.5개 아래까지만 30문장씩 미리 번역해 두고(스크롤하면 앞쪽을 계속 번역), 문장을 누르면 바로 보여준다. 끝까지 안 읽은 긴 글은 아래쪽을 번역하지 않는다. 아직 안 된 문장을 누르면 그 문장을 먼저 번역한다 (`POST /links/{id}/translations`). `app/translation/`의 `Translator` 인터페이스. 엔진을 `CachedTranslator`로 감싸 같은 문장은 다시 번역하지 않음. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
+| 기계번역 API | Azure Translator(기본, 무료 월 200만 자) → DeepL(월 50만 자) → Google Cloud Translation(월 50만 자) 순서. 키는 `.env` (`AZURE_TRANSLATOR_KEY`/`AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`). 키 있는 엔진만 쓰고, 한도 초과·오류면 다음 엔진(`FallbackTranslator`). 키가 하나도 없으면 원문만 표시 |
+| 번역 구조 | 번역은 숨김이 기본이다. `reader.js`가 화면에 보이는 문장과 화면 1.5개 아래까지만 30문장씩 미리 번역해 두고(스크롤하면 앞쪽을 계속 번역), 문장을 누르면 바로 보여준다. 끝까지 안 읽은 긴 글은 아래쪽을 번역하지 않는다. 아직 안 된 문장을 누르면 그 문장을 먼저 번역한다 (`POST /links/{id}/translations`). `app/translation/`의 `Translator` 인터페이스. 번역 결과를 **사용자끼리 공유하는 캐시는 두지 않는다** (번역본 재배포가 될 수 있음). 번역은 링크별로 저장하고, 링크는 등록한 방문자(쿠키 `lt_visitor`)만 볼 수 있다. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
 | LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
 | 컨테이너 | `Dockerfile` (python:3.12-slim, non-root, `$PORT` 사용). 비밀값은 이미지에 넣지 않고 실행 시 환경 변수로 |
 | 배포 | TBD (무료 플랜 후보: Render, Koyeb, Cloud Run) |
@@ -50,7 +50,7 @@
 - `app/fetcher.py`: 링크 HTML 가져오기 (DNS 결과·리다이렉트마다 내부 주소 재검사, 크기·시간 제한)
 - `app/extract.py`: 본문 추출
 - `app/sentences.py`: 문장 분리 (중국어·일본어는 。！？ 기준도 처리)
-- `app/translation/`: 번역 엔진 인터페이스, DeepL 엔진, 번역 캐시
+- `app/translation/`: 번역 엔진 인터페이스(`base.py`), Azure·DeepL·Google 엔진, 예비 엔진 전환(`fallback.py`)
 - `app/config.py`: 환경 변수 (`.env`)
 - `app/store.py`: 링크 저장소 (임시 메모리)
 - `app/templates/`, `app/static/`: 화면 템플릿과 CSS
