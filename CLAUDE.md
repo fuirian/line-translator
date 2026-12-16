@@ -29,6 +29,8 @@
 | 웹 프레임워크 | FastAPI (추정: 추천안으로 시작, 바꿀 수 있음) |
 | 화면 | 서버 렌더링 Jinja2 템플릿 + 순수 CSS (추정: 별도 프론트엔드 프레임워크가 필요해지면 다시 결정) |
 | 테스트 | pytest + FastAPI TestClient |
+| 린트 / 포맷 | ruff |
+| CI | GitHub Actions |
 | 패키지 관리 | venv + `requirements.txt` / `requirements-dev.txt` |
 | 본문 추출 | TBD (후보: trafilatura, readability-lxml) |
 | 문장 분리 | TBD (후보: pysbd, spaCy, 한국어는 kss) |
@@ -50,6 +52,8 @@
 - 의존성 설치: `pip install -r requirements-dev.txt`
 - 개발 서버: `uvicorn app.main:app --reload` → http://localhost:8000
 - 테스트: `pytest`
+- 린트: `ruff check .` / 포맷: `ruff format .`
+- CI: `.github/workflows/ci.yml`이 PR과 main push마다 ruff와 pytest를 돌린다. CI가 실패하면 머지하지 않는다.
 
 ## 설계 원칙
 
@@ -69,7 +73,7 @@
 ## 코드 컨벤션
 
 - 기존 코드의 스타일과 구조를 먼저 따르고, 새 패턴은 필요할 때만 도입한다.
-- 포매터/린터가 설정되면 그 결과를 따른다. (TBD, 후보: ruff)
+- 린트와 포맷은 ruff를 따른다 (`pyproject.toml`). PR 전에 `ruff check .`, `ruff format .`을 돌린다.
 - 변경은 작고 집중되게. 요청 범위를 벗어난 리팩터링은 따로 제안한다.
 - 주석과 문서는 한국어로 써도 된다. 코드 식별자(변수, 함수명)는 영어로 쓴다.
 

@@ -42,7 +42,7 @@ uvicorn app.main:app --reload
 
 브라우저에서 http://localhost:8000 을 열면 링크 등록 화면이 나와요.
 
-테스트는 `pytest`로 돌려요.
+테스트는 `pytest`, 린트는 `ruff check .`로 돌려요. PR을 열면 GitHub Actions가 둘 다 자동으로 돌려요.
 
 ## 기여
 

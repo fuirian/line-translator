@@ -48,7 +48,7 @@ def normalize_url(raw: str) -> str:
     _reject_internal_host(host)
 
     try:
-        parts.port  # 잘못된 포트면 ValueError
+        _ = parts.port  # 잘못된 포트면 ValueError
     except ValueError as exc:
         raise InvalidUrlError("올바른 링크 형식이 아니에요.") from exc
 
@@ -63,7 +63,7 @@ def _reject_internal_host(host: str) -> None:
         ip = ipaddress.ip_address(host)
     except ValueError:
         if "." not in host:
-            raise InvalidUrlError("올바른 링크 형식이 아니에요.")
+            raise InvalidUrlError("올바른 링크 형식이 아니에요.") from None
         return
 
     if not ip.is_global:
