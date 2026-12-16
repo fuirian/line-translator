@@ -51,6 +51,16 @@ uvicorn app.main:app --reload
 
 테스트는 `pytest`, 린트는 `ruff check .`로 돌려요. PR을 열면 GitHub Actions가 둘 다 자동으로 돌려요.
 
+## Docker로 실행하기
+
+```powershell
+docker build -t line-translator .
+docker run --rm -p 8000:8000 --env-file .env line-translator
+```
+
+- 이미지에는 `.env`(API 키)가 들어가지 않아요. 키는 실행할 때 `--env-file`이나 배포 서비스의 환경 변수 설정으로 넘겨요.
+- 배포 서비스가 정해주는 `PORT` 환경 변수를 따라요 (없으면 8000).
+
 ## 기여
 
 - 브랜치를 만들어 작업하고 PR을 열어주세요. PR은 [템플릿](.github/pull_request_template.md)을 채워주세요.

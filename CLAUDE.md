@@ -41,7 +41,8 @@
 | 기계번역 API | DeepL API (무료 플랜으로 시작, 월 50만 자). 키는 `.env`의 `DEEPL_API_KEY`. 키가 없으면 원문만 표시 |
 | 번역 구조 | `app/translation/`의 `Translator` 인터페이스. 엔진을 `CachedTranslator`로 감싸 같은 문장은 다시 번역하지 않음. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
 | LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
-| 배포 | TBD |
+| 컨테이너 | `Dockerfile` (python:3.12-slim, non-root, `$PORT` 사용). 비밀값은 이미지에 넣지 않고 실행 시 환경 변수로 |
+| 배포 | TBD (무료 플랜 후보: Render, Koyeb, Cloud Run) |
 
 ### 폴더 구조
 - `app/main.py`: FastAPI 앱과 라우트
@@ -61,7 +62,8 @@
 - 개발 서버: `uvicorn app.main:app --reload` → http://localhost:8000
 - 테스트: `pytest`
 - 린트: `ruff check .` / 포맷: `ruff format .`
-- CI: `.github/workflows/ci.yml`이 PR과 main push마다 ruff와 pytest를 돌린다. CI가 실패하면 머지하지 않는다.
+- Docker: `docker build -t line-translator .` 후 `docker run --rm -p 8000:8000 --env-file .env line-translator`
+- CI: `.github/workflows/ci.yml`이 PR과 main push마다 ruff, pytest, Docker 빌드를 돌린다. CI가 실패하면 머지하지 않는다.
 
 ## 설계 원칙
 
