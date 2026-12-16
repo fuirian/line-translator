@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero">
+  <h1>읽고 싶은 페이지, 한 줄씩 번역해서 보세요</h1>
+  <p class="lead">외국어 웹 페이지 링크를 붙여넣으면 원문과 번역을 한 문장씩 나란히 보여드려요. 가입하지 않아도 돼요.</p>
+
+  <form class="link-form" method="post" action="{{ url_for('register_link') }}" novalidate>
+    <label for="url" class="visually-hidden">링크</label>
+    <input
+      id="url"
+      name="url"
+      type="url"
+      inputmode="url"
+      autocomplete="off"
+      placeholder="https://example.com/article"
+      value="{{ url }}"
+      maxlength="2048"
+      autofocus
+      required
+      {% if error %}aria-invalid="true" aria-describedby="url-error"{% endif %}
+    >
+    <button type="submit">번역해서 보기</button>
+  </form>
+  {% if error %}
+  <p id="url-error" class="error" role="alert">{{ error }}</p>
+  {% endif %}
+</section>
+{% endblock %}

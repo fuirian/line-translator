@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %}등록한 링크 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="card">
+  <p class="eyebrow">등록한 링크</p>
+  <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.url }}</a>
+  <p class="placeholder">본문을 가져와 한 줄씩 번역하는 기능은 다음 단계에서 붙일 예정이에요.</p>
+  <a class="secondary" href="{{ url_for('index') }}">다른 링크 등록하기</a>
+</section>
+{% endblock %}
