@@ -32,7 +32,7 @@ class Content:
 class Link:
     id: str
     url: str
-    owner: str  # 링크를 등록한 방문자. 본인만 볼 수 있다.
+    owner: str  # 링크를 등록한 사람 ("user:<id>" 또는 비회원 방문자 쿠키). 본인만 볼 수 있다.
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     content: Content | None = None
 
@@ -52,3 +52,14 @@ class LinkStore:
         if link is None or owner is None or not secrets.compare_digest(link.owner, owner):
             return None
         return link
+
+    def transfer(self, old_owner: str | None, new_owner: str) -> int:
+        """비회원으로 등록한 링크를 로그인한 계정으로 옮긴다. 옮긴 개수를 돌려준다."""
+        if not old_owner:
+            return 0
+        moved = 0
+        for link in self._links.values():
+            if secrets.compare_digest(link.owner, old_owner):
+                link.owner = new_owner
+                moved += 1
+        return moved

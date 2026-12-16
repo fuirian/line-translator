@@ -23,10 +23,15 @@
 2. 본문이 문장 단위로 나뉘어 원문과 번역이 한 줄씩 짝지어 나온다.
 3. (회원) 모르는 단어는 단어장에, 마음에 드는 문장은 저장해 둔다.
 
+## 회원가입
+
+이메일과 비밀번호로 가입할 수 있어요. 가입하지 않아도 번역은 쓸 수 있고, 가입하면 비회원으로 등록한 링크가 계정으로 옮겨져서 다른 기기에서 로그인해도 볼 수 있어요. 계정 정보는 `data/app.db`(SQLite)에 저장돼요. 단어장과 문장 저장은 다음 단계예요.
+
 ## 기술 스택
 
 - 백엔드: Python 3.12, FastAPI
 - 화면: Jinja2 템플릿 + CSS
+- DB: SQLAlchemy + SQLite (배포 시 PostgreSQL로 교체 가능)
 - 번역: Azure Translator, DeepL, Google Cloud Translation (나중에 유료 회원용 LLM 번역 추가 예정)
 - 테스트: pytest
 

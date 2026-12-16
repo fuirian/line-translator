@@ -7,3 +7,5 @@ trafilatura>=2.0
 readability-lxml>=0.8
 pysbd>=0.3.4
 python-dotenv>=1.0
+sqlalchemy>=2.0
+argon2-cffi>=23.1

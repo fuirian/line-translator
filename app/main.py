@@ -10,7 +10,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+from app import auth
 from app.config import get_settings
+from app.db import Database
 from app.extract import ExtractionError, extract_article
 from app.fetcher import FetchError, fetch_html
 from app.sentences import split_paragraphs
@@ -32,6 +34,28 @@ settings = get_settings()
 app.state.fetch_html = fetch_html
 app.state.translator = build_translator(settings)
 app.state.target_lang = settings.target_lang
+app.state.db = Database(settings.database_url)
+app.state.db.create_tables()
+
+
+def _cookie_options(request: Request) -> dict:
+    return {"httponly": True, "samesite": "lax", "secure": request.url.scheme == "https"}
+
+
+@app.middleware("http")
+async def load_user(request: Request, call_next):
+    """로그인 세션 쿠키로 현재 사용자를 찾아 request.state.user에 둔다 (비회원이면 None)."""
+    token = request.cookies.get(auth.SESSION_COOKIE)
+    request.state.user = await run_in_threadpool(auth.user_for_session, app.state.db, token)
+    return await call_next(request)
+
+
+def owner_of(request: Request) -> str | None:
+    """링크 주인 식별자. 로그인했으면 계정, 아니면 방문자 쿠키."""
+    user = request.state.user
+    if user is not None:
+        return f"user:{user.id}"
+    return request.cookies.get(VISITOR_COOKIE)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -53,22 +77,20 @@ def register_link(request: Request, url: str = Form("")):
 
     # 가입 없이도 내가 등록한 링크와 번역은 나만 보도록 방문자 쿠키로 구분한다.
     visitor = request.cookies.get(VISITOR_COOKIE) or secrets.token_urlsafe(24)
-    link = store.add(normalized, owner=visitor)
+    user = request.state.user
+    owner = f"user:{user.id}" if user else visitor
+    link = store.add(normalized, owner=owner)
     response = RedirectResponse(request.url_for("link_detail", link_id=link.id), status_code=303)
-    response.set_cookie(
-        VISITOR_COOKIE,
-        visitor,
-        max_age=VISITOR_COOKIE_MAX_AGE,
-        httponly=True,
-        samesite="lax",
-        secure=request.url.scheme == "https",
-    )
+    if user is None:
+        response.set_cookie(
+            VISITOR_COOKIE, visitor, max_age=VISITOR_COOKIE_MAX_AGE, **_cookie_options(request)
+        )
     return response
 
 
 @app.get("/links/{link_id}", response_class=HTMLResponse, name="link_detail")
 async def link_detail(request: Request, link_id: str) -> HTMLResponse:
-    link = store.get(link_id, request.cookies.get(VISITOR_COOKIE))
+    link = store.get(link_id, owner_of(request))
     if link is None:
         raise HTTPException(status_code=404, detail="링크를 찾을 수 없어요.")
 
@@ -104,7 +126,7 @@ async def translate_sentences(
     request: Request, link_id: str, body: TranslateRequest
 ) -> JSONResponse:
     """요청한 문장만 번역해서 돌려준다. 이미 번역한 문장은 다시 번역하지 않는다."""
-    link = store.get(link_id, request.cookies.get(VISITOR_COOKIE))
+    link = store.get(link_id, owner_of(request))
     if link is None or link.content is None:
         return _json_error(404, "링크를 찾을 수 없어요.")
     count = link.content.sentence_count
@@ -120,6 +142,72 @@ async def translate_sentences(
     except TranslationError as exc:
         return _json_error(502, str(exc))
     return JSONResponse({"translations": {str(i): t for i, t in result.items()}})
+
+
+# --- 회원가입 / 로그인 / 로그아웃 ---
+
+
+@app.get("/signup", response_class=HTMLResponse, name="signup")
+def signup_form(request: Request):
+    if request.state.user:
+        return RedirectResponse(request.url_for("index"), status_code=303)
+    return templates.TemplateResponse(request, "signup.html", {"email": "", "error": None})
+
+
+@app.post("/signup", response_class=HTMLResponse)
+def signup(
+    request: Request,
+    email: str = Form(""),
+    password: str = Form(""),
+    password_confirm: str = Form(""),
+):
+    try:
+        if password != password_confirm:
+            raise auth.AuthError("비밀번호가 서로 달라요.")
+        user = auth.sign_up(app.state.db, email, password)
+    except auth.AuthError as exc:
+        context = {"email": email, "error": str(exc)}
+        return templates.TemplateResponse(request, "signup.html", context, status_code=400)
+    return _start_session(request, user)
+
+
+@app.get("/login", response_class=HTMLResponse, name="login")
+def login_form(request: Request):
+    if request.state.user:
+        return RedirectResponse(request.url_for("index"), status_code=303)
+    return templates.TemplateResponse(request, "login.html", {"email": "", "error": None})
+
+
+@app.post("/login", response_class=HTMLResponse)
+def login(request: Request, email: str = Form(""), password: str = Form("")):
+    try:
+        user = auth.authenticate(app.state.db, email, password)
+    except auth.AuthError as exc:
+        context = {"email": email, "error": str(exc)}
+        return templates.TemplateResponse(request, "login.html", context, status_code=400)
+    return _start_session(request, user)
+
+
+@app.post("/logout", name="logout")
+def logout(request: Request):
+    auth.end_session(app.state.db, request.cookies.get(auth.SESSION_COOKIE))
+    response = RedirectResponse(request.url_for("index"), status_code=303)
+    response.delete_cookie(auth.SESSION_COOKIE)
+    return response
+
+
+def _start_session(request: Request, user) -> RedirectResponse:
+    # 비회원일 때 등록한 링크는 계정으로 옮긴다.
+    store.transfer(request.cookies.get(VISITOR_COOKIE), f"user:{user.id}")
+    token = auth.create_session(app.state.db, user)
+    response = RedirectResponse(request.url_for("index"), status_code=303)
+    response.set_cookie(
+        auth.SESSION_COOKIE,
+        token,
+        max_age=auth.SESSION_DAYS * 24 * 60 * 60,
+        **_cookie_options(request),
+    )
+    return response
 
 
 def _json_error(status: int, message: str) -> JSONResponse:

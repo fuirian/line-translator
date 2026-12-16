@@ -17,6 +17,7 @@ class Settings:
     azure_translator_region: str | None = None
     deepl_api_key: str | None = None
     google_translate_api_key: str | None = None
+    database_url: str = "sqlite:///./data/app.db"
 
 
 def _env(name: str) -> str | None:
@@ -30,4 +31,5 @@ def get_settings() -> Settings:
         azure_translator_region=_env("AZURE_TRANSLATOR_REGION"),
         deepl_api_key=_env("DEEPL_API_KEY"),
         google_translate_api_key=_env("GOOGLE_TRANSLATE_API_KEY"),
+        database_url=_env("DATABASE_URL") or "sqlite:///./data/app.db",
     )

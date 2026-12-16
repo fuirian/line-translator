@@ -1,7 +1,13 @@
-import pytest
+import os
 
-from app.fetcher import FetchedPage
-from app.main import app
+# 테스트는 파일 DB를 만들지 않고 메모리 DB를 쓴다 (앱을 불러오기 전에 설정).
+os.environ["DATABASE_URL"] = "sqlite://"
+
+import pytest  # noqa: E402
+
+from app.db import Database  # noqa: E402
+from app.fetcher import FetchedPage  # noqa: E402
+from app.main import app  # noqa: E402
 
 ARTICLE_HTML = """<!DOCTYPE html>
 <html lang="en"><head><title>Test Article | Example News</title></head>
@@ -53,3 +59,14 @@ def fake_fetch():
     app.state.fetch_html = _fetch
     yield calls
     app.state.fetch_html = original
+
+
+@pytest.fixture(autouse=True)
+def fresh_db():
+    """테스트마다 빈 메모리 DB."""
+    db = Database("sqlite://")
+    db.create_tables()
+    original = app.state.db
+    app.state.db = db
+    yield db
+    app.state.db = original

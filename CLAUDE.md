@@ -36,8 +36,9 @@
 | 페이지 가져오기 | httpx (비동기) |
 | 본문 추출 | trafilatura, 실패하면 readability-lxml, 둘 다 실패하면 "본문을 찾지 못했어요" |
 | 문장 분리 | pysbd (지원 언어), 그 외 언어는 문장부호 기준 규칙. 한국어 원문(kss)은 필요해지면 추가 |
-| DB | TBD (지금은 메모리 저장소 `app/store.py`) |
-| 인증 / 결제 | TBD |
+| DB | SQLAlchemy 2. 기본은 SQLite 파일 `data/app.db` (`DATABASE_URL`로 변경, 배포는 PostgreSQL 권장). 테이블은 앱 시작 시 생성 (마이그레이션 도구는 아직 없음). 링크·번역은 아직 메모리 저장소 |
+| 인증 | 이메일 + 비밀번호 (`app/auth.py`). argon2 해시, 세션 토큰은 HttpOnly 쿠키 `lt_session`, DB에는 SHA-256 해시만. 이메일 인증·비밀번호 찾기·소셜 로그인은 아직 없음. 로그인하면 비회원 때 등록한 링크를 계정으로 옮김 |
+| 결제 | TBD |
 | 기계번역 API | Azure Translator(기본, 무료 월 200만 자) → DeepL(월 50만 자) → Google Cloud Translation(월 50만 자) 순서. 키는 `.env` (`AZURE_TRANSLATOR_KEY`/`AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`). 키 있는 엔진만 쓰고, 한도 초과·오류면 다음 엔진(`FallbackTranslator`). 키가 하나도 없으면 원문만 표시 |
 | 번역 구조 | 번역은 숨김이 기본이다. `reader.js`가 화면에 보이는 문장과 화면 1.5개 아래까지만 30문장씩 미리 번역해 두고(스크롤하면 앞쪽을 계속 번역), 문장을 누르면 바로 보여준다. 끝까지 안 읽은 긴 글은 아래쪽을 번역하지 않는다. 아직 안 된 문장을 누르면 그 문장을 먼저 번역한다 (`POST /links/{id}/translations`). `app/translation/`의 `Translator` 인터페이스. 번역 결과를 **사용자끼리 공유하는 캐시는 두지 않는다** (번역본 재배포가 될 수 있음). 번역은 링크별로 저장하고, 링크는 등록한 방문자(쿠키 `lt_visitor`)만 볼 수 있다. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
 | LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
@@ -52,6 +53,8 @@
 - `app/sentences.py`: 문장 분리 (중국어·일본어는 。！？ 기준도 처리)
 - `app/translation/`: 번역 엔진 인터페이스(`base.py`), Azure·DeepL·Google 엔진, 예비 엔진 전환(`fallback.py`)
 - `app/config.py`: 환경 변수 (`.env`)
+- `app/db.py`, `app/models.py`: DB 연결과 테이블 (User, AuthSession)
+- `app/auth.py`: 회원가입, 로그인, 세션
 - `app/store.py`: 링크 저장소 (임시 메모리)
 - `app/templates/`, `app/static/`: 화면 템플릿과 CSS
 - `tests/`: pytest 테스트
