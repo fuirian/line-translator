@@ -28,14 +28,14 @@ MAX_SENTENCES_PER_REQUEST = 200
 app = FastAPI(title="한 줄 번역기")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
-store = LinkStore()
 settings = get_settings()
 # 테스트에서 바꿔 끼울 수 있게 앱 상태에 둔다.
 app.state.fetch_html = fetch_html
 app.state.translator = build_translator(settings)
 app.state.target_lang = settings.target_lang
 app.state.db = Database(settings.database_url)
-app.state.db.create_tables()
+app.state.db.migrate()
+store = LinkStore(lambda: app.state.db)
 
 
 def _cookie_options(request: Request) -> dict:
@@ -90,7 +90,7 @@ def register_link(request: Request, url: str = Form("")):
 
 @app.get("/links/{link_id}", response_class=HTMLResponse, name="link_detail")
 async def link_detail(request: Request, link_id: str) -> HTMLResponse:
-    link = store.get(link_id, owner_of(request))
+    link = await run_in_threadpool(store.get, link_id, owner_of(request))
     if link is None:
         raise HTTPException(status_code=404, detail="링크를 찾을 수 없어요.")
 
@@ -100,9 +100,13 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             link.content = await load_content(link)
         except (FetchError, ExtractionError) as exc:
             error = str(exc)
+        else:
+            await run_in_threadpool(store.save_content, link.id, link.content)
 
     target_lang = app.state.target_lang
-    translations = link.content.translations.get(target_lang, {}) if link.content else {}
+    translations = (
+        await run_in_threadpool(store.translations, link.id, target_lang) if link.content else {}
+    )
     return templates.TemplateResponse(
         request,
         "link_detail.html",
@@ -126,7 +130,7 @@ async def translate_sentences(
     request: Request, link_id: str, body: TranslateRequest
 ) -> JSONResponse:
     """요청한 문장만 번역해서 돌려준다. 이미 번역한 문장은 다시 번역하지 않는다."""
-    link = store.get(link_id, owner_of(request))
+    link = await run_in_threadpool(store.get, link_id, owner_of(request))
     if link is None or link.content is None:
         return _json_error(404, "링크를 찾을 수 없어요.")
     count = link.content.sentence_count
@@ -138,7 +142,7 @@ async def translate_sentences(
 
     target_lang = app.state.target_lang
     try:
-        result = await translate_content(link.content, translator, target_lang, body.indices)
+        result = await translate_content(link, translator, target_lang, body.indices)
     except TranslationError as exc:
         return _json_error(502, str(exc))
     return JSONResponse({"translations": {str(i): t for i, t in result.items()}})
@@ -223,19 +227,22 @@ async def load_content(link: Link) -> Content:
 
 
 async def translate_content(
-    content: Content, translator, target_lang: str, indices: list[int]
+    link: Link, translator, target_lang: str, indices: list[int]
 ) -> dict[int, str]:
+    content = link.content
     sentences = content.sentences
     wanted = list(dict.fromkeys(indices))
     if content.lang and content.lang == target_lang:
         # 원문이 이미 대상 언어면 번역하지 않는다 (비용 절약)
         return {i: sentences[i] for i in wanted}
 
-    saved = content.translations.setdefault(target_lang, {})
+    saved = await run_in_threadpool(store.translations, link.id, target_lang)
     missing = [i for i in wanted if i not in saved]
     if missing:
         translated = await translator.translate([sentences[i] for i in missing], target_lang)
-        saved.update(zip(missing, translated, strict=True))
+        new = dict(zip(missing, translated, strict=True))
+        await run_in_threadpool(store.save_translations, link.id, target_lang, new)
+        saved.update(new)
     return {i: saved[i] for i in wanted}
 
 

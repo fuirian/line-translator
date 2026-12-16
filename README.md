@@ -25,17 +25,17 @@
 
 ## 회원가입
 
-이메일과 비밀번호로 가입할 수 있어요. 가입하지 않아도 번역은 쓸 수 있고, 가입하면 비회원으로 등록한 링크가 계정으로 옮겨져서 다른 기기에서 로그인해도 볼 수 있어요. 계정 정보는 `data/app.db`(SQLite)에 저장돼요. 단어장과 문장 저장은 다음 단계예요.
+이메일과 비밀번호로 가입할 수 있어요. 가입하지 않아도 번역은 쓸 수 있고, 가입하면 비회원으로 등록한 링크가 계정으로 옮겨져서 다른 기기에서 로그인해도 볼 수 있어요. 계정, 링크, 번역은 PostgreSQL에 저장돼서 서버를 다시 켜도 남아 있어요. 단어장과 문장 저장은 다음 단계예요.
 
 ## 기술 스택
 
 - 백엔드: Python 3.12, FastAPI
 - 화면: Jinja2 템플릿 + CSS
-- DB: SQLAlchemy + SQLite (배포 시 PostgreSQL로 교체 가능)
+- DB: PostgreSQL + SQLAlchemy, 마이그레이션은 Alembic
 - 번역: Azure Translator, DeepL, Google Cloud Translation (나중에 유료 회원용 LLM 번역 추가 예정)
 - 테스트: pytest
 
-번역 API, DB, 인증 등은 아직 정하지 않았어요. 자세한 상태는 [CLAUDE.md](CLAUDE.md)에 있어요.
+결제, LLM 제공자, 배포는 아직 정하지 않았어요. 자세한 상태는 [CLAUDE.md](CLAUDE.md)에 있어요.
 
 ## 로컬에서 실행하기 (Windows PowerShell)
 
@@ -43,10 +43,17 @@
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
+docker compose up -d db          # PostgreSQL 켜기 (Docker Desktop 필요)
 uvicorn app.main:app --reload
 ```
 
-브라우저에서 http://localhost:8000 을 열면 링크 등록 화면이 나와요.
+브라우저에서 http://localhost:8000 을 열면 링크 등록 화면이 나와요. 앱이 켜질 때 DB 테이블을 자동으로 만들어요(마이그레이션 적용).
+
+앱까지 Docker로 한 번에 켜려면 `docker compose up --build`를 쓰세요. DB를 끄려면 `docker compose down`(데이터는 남아요), 데이터까지 지우려면 `docker compose down -v`예요.
+
+### DB 바꾸기
+
+`.env`의 `DATABASE_URL`에 PostgreSQL 주소를 넣으면 그 DB를 써요. Neon 같은 곳에서 받은 `postgres://...` 주소를 그대로 넣어도 돼요. 테이블 구조를 바꿨다면 `alembic revision --autogenerate -m "설명"`으로 마이그레이션을 만들어 함께 커밋하세요.
 
 ### 번역 켜기
 

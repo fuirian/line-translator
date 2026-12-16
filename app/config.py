@@ -9,6 +9,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# docker-compose.yml의 로컬 PostgreSQL
+DEFAULT_DATABASE_URL = "postgresql+psycopg://translator:translator@localhost:5432/translator"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -17,7 +20,7 @@ class Settings:
     azure_translator_region: str | None = None
     deepl_api_key: str | None = None
     google_translate_api_key: str | None = None
-    database_url: str = "sqlite:///./data/app.db"
+    database_url: str = DEFAULT_DATABASE_URL
 
 
 def _env(name: str) -> str | None:
@@ -31,5 +34,13 @@ def get_settings() -> Settings:
         azure_translator_region=_env("AZURE_TRANSLATOR_REGION"),
         deepl_api_key=_env("DEEPL_API_KEY"),
         google_translate_api_key=_env("GOOGLE_TRANSLATE_API_KEY"),
-        database_url=_env("DATABASE_URL") or "sqlite:///./data/app.db",
+        database_url=_normalize_db_url(_env("DATABASE_URL") or DEFAULT_DATABASE_URL),
     )
+
+
+def _normalize_db_url(url: str) -> str:
+    """Neon·Render 등이 주는 postgres:// 주소를 psycopg 드라이버 주소로 바꾼다."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix) :]
+    return url

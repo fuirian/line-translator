@@ -36,7 +36,7 @@
 | 페이지 가져오기 | httpx (비동기) |
 | 본문 추출 | trafilatura, 실패하면 readability-lxml, 둘 다 실패하면 "본문을 찾지 못했어요" |
 | 문장 분리 | pysbd (지원 언어), 그 외 언어는 문장부호 기준 규칙. 한국어 원문(kss)은 필요해지면 추가 |
-| DB | SQLAlchemy 2. 기본은 SQLite 파일 `data/app.db` (`DATABASE_URL`로 변경, 배포는 PostgreSQL 권장). 테이블은 앱 시작 시 생성 (마이그레이션 도구는 아직 없음). 링크·번역은 아직 메모리 저장소 |
+| DB | PostgreSQL 18 + SQLAlchemy 2 + psycopg 3. 로컬은 `docker compose up -d db`, 다른 DB는 `DATABASE_URL` (`postgres://`도 받음). 마이그레이션은 Alembic(`migrations/`), 앱 시작 시 `upgrade head` 자동 적용. 모델을 바꾸면 `alembic revision --autogenerate`로 마이그레이션을 만들어 함께 커밋 (CI가 `alembic check`로 확인). 사용자, 세션, 링크·본문, 문장별 번역을 저장. 테스트는 기본 SQLite 메모리 DB, `TEST_DATABASE_URL`을 주면 PostgreSQL로 (CI는 둘 다) |
 | 인증 | 이메일 + 비밀번호 (`app/auth.py`). argon2 해시, 세션 토큰은 HttpOnly 쿠키 `lt_session`, DB에는 SHA-256 해시만. 이메일 인증·비밀번호 찾기·소셜 로그인은 아직 없음. 로그인하면 비회원 때 등록한 링크를 계정으로 옮김 |
 | 결제 | TBD |
 | 기계번역 API | Azure Translator(기본, 무료 월 200만 자) → DeepL(월 50만 자) → Google Cloud Translation(월 50만 자) 순서. 키는 `.env` (`AZURE_TRANSLATOR_KEY`/`AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`). 키 있는 엔진만 쓰고, 한도 초과·오류면 다음 엔진(`FallbackTranslator`). 키가 하나도 없으면 원문만 표시 |
@@ -53,15 +53,18 @@
 - `app/sentences.py`: 문장 분리 (중국어·일본어는 。！？ 기준도 처리)
 - `app/translation/`: 번역 엔진 인터페이스(`base.py`), Azure·DeepL·Google 엔진, 예비 엔진 전환(`fallback.py`)
 - `app/config.py`: 환경 변수 (`.env`)
-- `app/db.py`, `app/models.py`: DB 연결과 테이블 (User, AuthSession)
+- `app/db.py`, `app/models.py`: DB 연결과 테이블 (User, AuthSession, LinkRecord, TranslationRecord)
 - `app/auth.py`: 회원가입, 로그인, 세션
-- `app/store.py`: 링크 저장소 (임시 메모리)
+- `app/store.py`: 링크·본문·번역 저장소 (DB)
+- `migrations/`, `alembic.ini`: DB 마이그레이션
+- `docker-compose.yml`: 로컬 PostgreSQL (+ 앱)
 - `app/templates/`, `app/static/`: 화면 템플릿과 CSS
 - `tests/`: pytest 테스트
 
 ### 자주 쓰는 명령 (PowerShell)
 - 가상환경 만들기: `python -m venv .venv` 후 `.venv\Scripts\Activate.ps1`
 - 의존성 설치: `pip install -r requirements-dev.txt`
+- DB 켜기: `docker compose up -d db`
 - 개발 서버: `uvicorn app.main:app --reload` → http://localhost:8000
 - 테스트: `pytest`
 - 린트: `ruff check .` / 포맷: `ruff format .`
