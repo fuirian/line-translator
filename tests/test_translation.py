@@ -12,37 +12,77 @@ from app.translation.deepl import FREE_URL, PRO_URL, DeepLTranslator, _batches
 client = TestClient(app)
 
 
-def _open_link():
-    res = client.post("/links", data={"url": "https://example.com/article"}, follow_redirects=False)
-    return client.get(res.headers["location"])
+# --- 화면과 문장별 번역 ---
 
 
-# --- 화면 ---
+def _register(url="https://example.com/article"):
+    res = client.post("/links", data={"url": url}, follow_redirects=False)
+    location = res.headers["location"]
+    return location, location + "/translations"
 
 
-def test_detail_shows_original_and_translation_line_by_line(fake_translator):
-    res = _open_link()
+def test_detail_does_not_translate_upfront(fake_translator):
+    location, _ = _register()
+    res = client.get(location)
     assert "The quick brown fox jumps over the lazy dog." in res.text
-    assert "[ko] The quick brown fox jumps over the lazy dog." in res.text
-    assert len(fake_translator.calls) == 1
+    assert "문장을 누르면 번역이 보여요" in res.text
+    assert "reader.js" in res.text
+    assert fake_translator.calls == []
 
 
-def test_detail_translates_only_once_per_link(fake_translator):
-    res = client.post("/links", data={"url": "https://example.com/a"}, follow_redirects=False)
-    client.get(res.headers["location"])
-    client.get(res.headers["location"])
-    assert len(fake_translator.calls) == 1
+def test_translate_only_requested_sentences(fake_translator):
+    location, api = _register()
+    client.get(location)
+    fox = "The quick brown fox jumps over the lazy dog."
+    res = client.post(api, json={"indices": [1]})  # 0번은 제목 "Test Article"
+    assert res.status_code == 200
+    assert res.json() == {"translations": {"1": f"[ko] {fox}"}}
+    assert fake_translator.calls == [[fox]]
 
 
-def test_detail_without_api_key_shows_original_only():
+def test_translated_sentences_are_not_translated_again(fake_translator):
+    location, api = _register()
+    client.get(location)
+    client.post(api, json={"indices": [0, 1]})
+    res = client.post(api, json={"indices": [1, 2]})
+    assert set(res.json()["translations"]) == {"1", "2"}
+    assert len(fake_translator.calls) == 2
+    assert len(fake_translator.calls[1]) == 1  # 2번만 새로 번역
+
+
+def test_saved_translations_are_rendered_hidden(fake_translator):
+    location, api = _register()
+    client.get(location)
+    client.post(api, json={"indices": [1]})
+    res = client.get(location)
+    assert "[ko] The quick brown fox" in res.text  # 숨김 상태로 미리 들어 있다
+    assert 'aria-expanded="false"' in res.text
+
+
+def test_translate_rejects_bad_indices():
+    location, api = _register()
+    client.get(location)
+    assert client.post(api, json={"indices": [999]}).status_code == 400
+    assert client.post(api, json={"indices": [-1]}).status_code == 400
+    assert client.post(api, json={"indices": []}).status_code == 422
+    assert client.post(api, json={"indices": list(range(201))}).status_code == 422
+
+
+def test_translate_unknown_link_is_404():
+    assert client.post("/links/nope/translations", json={"indices": [0]}).status_code == 404
+
+
+def test_without_api_key_shows_original_only():
     app.state.translator = None
-    res = _open_link()
+    location, api = _register()
+    res = client.get(location)
     assert "The quick brown fox" in res.text
-    assert "[ko]" not in res.text
     assert "DEEPL_API_KEY" in res.text
+    assert "reader.js" not in res.text
+    assert client.post(api, json={"indices": [0]}).status_code == 503
 
 
-def test_detail_shows_translation_error_and_keeps_original():
+def test_translation_error_is_returned_as_message():
     class Broken:
         name = "broken"
 
@@ -50,15 +90,18 @@ def test_detail_shows_translation_error_and_keeps_original():
             raise TranslationError("이번 달 무료 번역 한도를 다 썼어요.")
 
     app.state.translator = Broken()
-    res = _open_link()
-    assert "무료 번역 한도" in res.text
-    assert "The quick brown fox" in res.text
+    location, api = _register()
+    client.get(location)
+    res = client.post(api, json={"indices": [0]})
+    assert res.status_code == 502
+    assert res.json()["detail"] == "이번 달 무료 번역 한도를 다 썼어요."
 
 
 def test_target_language_is_configurable():
     app.state.target_lang = "ja"
-    res = _open_link()
-    assert "[ja] The quick brown fox" in res.text
+    location, api = _register()
+    client.get(location)
+    assert client.post(api, json={"indices": [0]}).json()["translations"]["0"].startswith("[ja]")
 
 
 # --- 캐시 ---

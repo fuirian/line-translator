@@ -24,30 +24,43 @@
   {% if not translations_enabled %}
   <div class="card notice">
     <p>번역 API 키가 설정되지 않아서 원문만 보여드려요.</p>
-    <p class="muted">.env 파일에 DEEPL_API_KEY를 넣고 서버를 다시 켜면 번역이 함께 나와요.</p>
+    <p class="muted">.env 파일에 DEEPL_API_KEY를 넣고 서버를 다시 켜면 번역을 볼 수 있어요.</p>
   </div>
-  {% elif translation_error %}
-  <div class="card notice" role="alert">
-    <p>{{ translation_error }}</p>
-    <p class="muted">원문만 먼저 보여드려요.</p>
-    <a class="secondary" href="{{ url_for('link_detail', link_id=link.id) }}">다시 시도</a>
+  {% else %}
+  <div class="toolbar">
+    <p class="muted">문장을 누르면 번역이 보여요. 다시 누르면 숨겨져요.</p>
+    <button type="button" class="toggle-all" data-toggle-all aria-pressed="false">전체 번역 보기</button>
   </div>
+  <p class="error" role="alert" data-translate-error hidden></p>
   {% endif %}
 
+  <div class="lines"
+       {% if translations_enabled %}data-translate-url="{{ url_for('translate_sentences', link_id=link.id) }}"{% endif %}>
   {% for paragraph in lines %}
   <section class="paragraph">
-    {% for n, original, translated in paragraph %}
-    <div class="line" id="s{{ n }}">
-      <span class="line-no">{{ n }}</span>
+    {% for i, original, translated in paragraph %}
+    <div class="line" id="s{{ i + 1 }}" data-index="{{ i }}">
+      <span class="line-no">{{ i + 1 }}</span>
       <div class="line-body">
+        {% if translations_enabled %}
+        <button type="button" class="original" aria-expanded="false" aria-controls="t{{ i + 1 }}">{{ original }}</button>
+        <p class="translated" id="t{{ i + 1 }}" lang="{{ target_lang }}" hidden>{{ translated or "" }}</p>
+        {% else %}
         <p class="original">{{ original }}</p>
-        {% if translated %}<p class="translated" lang="{{ target_lang }}">{{ translated }}</p>{% endif %}
+        {% endif %}
       </div>
     </div>
     {% endfor %}
   </section>
   {% endfor %}
+  </div>
   <a class="secondary" href="{{ url_for('index') }}">다른 링크 등록하기</a>
   {% endif %}
 </article>
+{% endblock %}
+
+{% block scripts %}
+{% if translations_enabled and content %}
+<script src="{{ url_for('static', path='reader.js') }}" defer></script>
+{% endif %}
 {% endblock %}

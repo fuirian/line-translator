@@ -15,8 +15,13 @@ class Content:
     title: str
     lang: str | None
     paragraphs: list[list[str]]  # 문단마다 문장 목록
-    # 대상 언어별 번역. paragraphs와 같은 모양이다.
-    translations: dict[str, list[list[str]]] = field(default_factory=dict)
+    # 대상 언어별 번역: {대상 언어: {문장 번호(0부터): 번역}}. 누른 문장만 채워진다.
+    translations: dict[str, dict[int, str]] = field(default_factory=dict)
+
+    @property
+    def sentences(self) -> list[str]:
+        """문단 구분 없이 펼친 문장 목록. 문장 번호는 이 목록의 위치다."""
+        return [s for p in self.paragraphs for s in p]
 
     @property
     def sentence_count(self) -> int:

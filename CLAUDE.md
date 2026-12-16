@@ -39,7 +39,7 @@
 | DB | TBD (지금은 메모리 저장소 `app/store.py`) |
 | 인증 / 결제 | TBD |
 | 기계번역 API | DeepL API (무료 플랜으로 시작, 월 50만 자). 키는 `.env`의 `DEEPL_API_KEY`. 키가 없으면 원문만 표시 |
-| 번역 구조 | `app/translation/`의 `Translator` 인터페이스. 엔진을 `CachedTranslator`로 감싸 같은 문장은 다시 번역하지 않음. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
+| 번역 구조 | 번역은 숨김이 기본이고, 문장을 누를 때 그 문장만 번역한다 (`POST /links/{id}/translations`, `app/static/reader.js`). `app/translation/`의 `Translator` 인터페이스. 엔진을 `CachedTranslator`로 감싸 같은 문장은 다시 번역하지 않음. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
 | LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
 | 컨테이너 | `Dockerfile` (python:3.12-slim, non-root, `$PORT` 사용). 비밀값은 이미지에 넣지 않고 실행 시 환경 변수로 |
 | 배포 | TBD (무료 플랜 후보: Render, Koyeb, Cloud Run) |
