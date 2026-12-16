@@ -32,17 +32,26 @@
 | 린트 / 포맷 | ruff |
 | CI | GitHub Actions |
 | 패키지 관리 | venv + `requirements.txt` / `requirements-dev.txt` |
-| 본문 추출 | TBD (후보: trafilatura, readability-lxml) |
-| 문장 분리 | TBD (후보: pysbd, spaCy, 한국어는 kss) |
+| 화면 방식 | 원문 페이지를 띄우지 않고, 본문 텍스트만 뽑아 우리 화면에 한 문장씩 보여준다 |
+| 페이지 가져오기 | httpx (비동기) |
+| 본문 추출 | trafilatura, 실패하면 readability-lxml, 둘 다 실패하면 "본문을 찾지 못했어요" |
+| 문장 분리 | pysbd (지원 언어), 그 외 언어는 문장부호 기준 규칙. 한국어 원문(kss)은 필요해지면 추가 |
 | DB | TBD (지금은 메모리 저장소 `app/store.py`) |
 | 인증 / 결제 | TBD |
-| 기계번역 API (Papago, DeepL, Google 등) | TBD |
-| LLM 제공자 | TBD |
-| 배포 | TBD |
+| 기계번역 API | Azure Translator(기본, 무료 월 200만 자) → DeepL(월 50만 자) → Google Cloud Translation(월 50만 자) 순서. 키는 `.env` (`AZURE_TRANSLATOR_KEY`/`AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`). 키 있는 엔진만 쓰고, 한도 초과·오류면 다음 엔진(`FallbackTranslator`). 키가 하나도 없으면 원문만 표시 |
+| 번역 구조 | 번역은 숨김이 기본이다. `reader.js`가 화면에 보이는 문장과 화면 1.5개 아래까지만 30문장씩 미리 번역해 두고(스크롤하면 앞쪽을 계속 번역), 문장을 누르면 바로 보여준다. 끝까지 안 읽은 긴 글은 아래쪽을 번역하지 않는다. 아직 안 된 문장을 누르면 그 문장을 먼저 번역한다 (`POST /links/{id}/translations`). `app/translation/`의 `Translator` 인터페이스. 번역 결과를 **사용자끼리 공유하는 캐시는 두지 않는다** (번역본 재배포가 될 수 있음). 번역은 링크별로 저장하고, 링크는 등록한 방문자(쿠키 `lt_visitor`)만 볼 수 있다. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
+| LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
+| 컨테이너 | `Dockerfile` (python:3.12-slim, non-root, `$PORT` 사용). 비밀값은 이미지에 넣지 않고 실행 시 환경 변수로 |
+| 배포 | TBD (무료 플랜 후보: Render, Koyeb, Cloud Run) |
 
 ### 폴더 구조
 - `app/main.py`: FastAPI 앱과 라우트
 - `app/url_validation.py`: 링크 형식 검증, 내부 주소 차단
+- `app/fetcher.py`: 링크 HTML 가져오기 (DNS 결과·리다이렉트마다 내부 주소 재검사, 크기·시간 제한)
+- `app/extract.py`: 본문 추출
+- `app/sentences.py`: 문장 분리 (중국어·일본어는 。！？ 기준도 처리)
+- `app/translation/`: 번역 엔진 인터페이스(`base.py`), Azure·DeepL·Google 엔진, 예비 엔진 전환(`fallback.py`)
+- `app/config.py`: 환경 변수 (`.env`)
 - `app/store.py`: 링크 저장소 (임시 메모리)
 - `app/templates/`, `app/static/`: 화면 템플릿과 CSS
 - `tests/`: pytest 테스트
@@ -53,7 +62,8 @@
 - 개발 서버: `uvicorn app.main:app --reload` → http://localhost:8000
 - 테스트: `pytest`
 - 린트: `ruff check .` / 포맷: `ruff format .`
-- CI: `.github/workflows/ci.yml`이 PR과 main push마다 ruff와 pytest를 돌린다. CI가 실패하면 머지하지 않는다.
+- Docker: `docker build -t line-translator .` 후 `docker run --rm -p 8000:8000 --env-file .env line-translator`
+- CI: `.github/workflows/ci.yml`이 PR과 main push마다 ruff, pytest, Docker 빌드를 돌린다. CI가 실패하면 머지하지 않는다.
 
 ## 설계 원칙
 
@@ -86,6 +96,7 @@
   - 타입: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `perf`
 - **커밋과 PR에 Claude를 공동작업자로 넣지 않는다.** `Co-Authored-By: Claude ...` 트레일러, "Generated with Claude Code" 같은 문구를 커밋 메시지와 PR 본문에 쓰지 않는다. 작성자는 저장소 주인 한 명만 남긴다.
 - PR은 `.github/pull_request_template.md` 양식을 채워서 연다.
+- PR 본문과 PR 템플릿에 머지 순서("#1 → #2 순서로 머지" 같은 안내)를 적지 않는다.
 - 사용자가 요청하지 않으면 커밋, push, PR 생성, 머지를 하지 않는다.
 - `main`에 직접 force push 하지 않는다.
 

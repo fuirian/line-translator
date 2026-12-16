@@ -2,7 +2,7 @@
 
 외국어 웹 페이지 링크를 붙여넣으면, 본문을 **한 줄씩 원문과 번역을 나란히** 보여주는 웹 앱입니다.
 
-> 🚧 개발 초기 단계예요. 지금은 링크 등록 화면까지 만들어져 있어요.
+> 🚧 개발 초기 단계예요. 지금은 링크를 넣으면 본문을 한 문장씩 원문과 번역으로 보여주는 데까지 만들어져 있어요.
 
 ## 주요 기능 (계획)
 
@@ -27,6 +27,7 @@
 
 - 백엔드: Python 3.12, FastAPI
 - 화면: Jinja2 템플릿 + CSS
+- 번역: Azure Translator, DeepL, Google Cloud Translation (나중에 유료 회원용 LLM 번역 추가 예정)
 - 테스트: pytest
 
 번역 API, DB, 인증 등은 아직 정하지 않았어요. 자세한 상태는 [CLAUDE.md](CLAUDE.md)에 있어요.
@@ -42,7 +43,29 @@ uvicorn app.main:app --reload
 
 브라우저에서 http://localhost:8000 을 열면 링크 등록 화면이 나와요.
 
-테스트는 `pytest`, 린트는 `ruff check .`로 돌려요. PR을 열면 GitHub Actions가 둘 다 자동으로 돌려요.
+### 번역 켜기
+
+번역 엔진은 키를 넣은 것만 쓰고, **Azure → DeepL → Google** 순서로 써요. 앞 엔진이 한도를 다 쓰거나 오류가 나면 다음 엔진으로 넘어가요. 하나만 넣어도 돼요.
+
+| 엔진 | 무료 한도 | 키 받는 곳 | `.env` 이름 |
+| --- | --- | --- | --- |
+| Azure Translator | 월 200만 자 (F0) | [Azure Portal](https://portal.azure.com)에서 Translator 리소스를 Free F0으로 만들고 "키 및 엔드포인트" | `AZURE_TRANSLATOR_KEY`, `AZURE_TRANSLATOR_REGION` |
+| DeepL | 월 50만 자 | [DeepL API](https://www.deepl.com/pro-api) Free 플랜 (끝이 `:fx`) | `DEEPL_API_KEY` |
+| Google Cloud Translation | 월 50만 자 | [Google Cloud 콘솔](https://console.cloud.google.com)에서 Cloud Translation API 사용 설정 후 API 키 만들기 | `GOOGLE_TRANSLATE_API_KEY` |
+
+1. `.env.example`을 복사해 `.env`를 만들고 받은 키를 넣어요. `.env`는 커밋되지 않아요.
+2. 서버를 다시 켜면 읽고 있는 위치보다 조금 앞까지 번역을 미리 해두고, 문장을 누르면 바로 번역이 보여요. 키가 없으면 원문만 보여요.
+3. 내가 등록한 링크와 번역은 나만 볼 수 있어요 (가입 없이 브라우저 쿠키로 구분).
+
+## Docker로 실행하기
+
+```powershell
+docker build -t line-translator .
+docker run --rm -p 8000:8000 --env-file .env line-translator
+```
+
+- 이미지에는 `.env`(API 키)가 들어가지 않아요. 키는 실행할 때 `--env-file`이나 배포 서비스의 환경 변수 설정으로 넘겨요.
+- 배포 서비스가 정해주는 `PORT` 환경 변수를 따라요 (없으면 8000).
 
 ## 기여
 

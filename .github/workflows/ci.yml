@@ -34,3 +34,11 @@ jobs:
 
       - name: 테스트 (pytest)
         run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Docker 이미지 빌드 확인
+        run: docker build -t line-translator .
