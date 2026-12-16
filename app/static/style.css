@@ -130,3 +130,46 @@ body {
   .container { padding: 40px 16px; }
   .link-form { flex-direction: column; }
 }
+
+.reader-header { margin-bottom: 32px; }
+
+.reader-header h1 {
+  font-size: clamp(1.4rem, 3.5vw, 1.9rem);
+  line-height: 1.35;
+  margin: 0 0 8px;
+}
+
+.meta, .muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.paragraph {
+  margin-bottom: 24px;
+}
+
+.line {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.line:hover { background: var(--surface); }
+
+.line-no {
+  flex: none;
+  width: 2.2em;
+  text-align: right;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding-top: 0.25em;
+  font-variant-numeric: tabular-nums;
+}
+
+.original {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.notice p:first-child { font-weight: 600; margin-top: 0; }

@@ -10,11 +10,23 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 
-@dataclass(frozen=True)
+@dataclass
+class Content:
+    title: str
+    lang: str | None
+    paragraphs: list[list[str]]  # 문단마다 문장 목록
+
+    @property
+    def sentence_count(self) -> int:
+        return sum(len(p) for p in self.paragraphs)
+
+
+@dataclass
 class Link:
     id: str
     url: str
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    content: Content | None = None
 
 
 class LinkStore:

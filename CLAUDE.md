@@ -32,8 +32,10 @@
 | 린트 / 포맷 | ruff |
 | CI | GitHub Actions |
 | 패키지 관리 | venv + `requirements.txt` / `requirements-dev.txt` |
-| 본문 추출 | TBD (후보: trafilatura, readability-lxml) |
-| 문장 분리 | TBD (후보: pysbd, spaCy, 한국어는 kss) |
+| 화면 방식 | 원문 페이지를 띄우지 않고, 본문 텍스트만 뽑아 우리 화면에 한 문장씩 보여준다 |
+| 페이지 가져오기 | httpx (비동기) |
+| 본문 추출 | trafilatura, 실패하면 readability-lxml, 둘 다 실패하면 "본문을 찾지 못했어요" |
+| 문장 분리 | pysbd (지원 언어), 그 외 언어는 문장부호 기준 규칙. 한국어 원문(kss)은 필요해지면 추가 |
 | DB | TBD (지금은 메모리 저장소 `app/store.py`) |
 | 인증 / 결제 | TBD |
 | 기계번역 API (Papago, DeepL, Google 등) | TBD |
@@ -43,6 +45,9 @@
 ### 폴더 구조
 - `app/main.py`: FastAPI 앱과 라우트
 - `app/url_validation.py`: 링크 형식 검증, 내부 주소 차단
+- `app/fetcher.py`: 링크 HTML 가져오기 (DNS 결과·리다이렉트마다 내부 주소 재검사, 크기·시간 제한)
+- `app/extract.py`: 본문 추출
+- `app/sentences.py`: 문장 분리
 - `app/store.py`: 링크 저장소 (임시 메모리)
 - `app/templates/`, `app/static/`: 화면 템플릿과 CSS
 - `tests/`: pytest 테스트

@@ -1,12 +1,39 @@
 {% extends "base.html" %}
 
-{% block title %}등록한 링크 · 한 줄 번역기{% endblock %}
+{% block title %}{{ content.title if content and content.title else "등록한 링크" }} · 한 줄 번역기{% endblock %}
 
 {% block content %}
-<section class="card">
-  <p class="eyebrow">등록한 링크</p>
-  <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.url }}</a>
-  <p class="placeholder">본문을 가져와 한 줄씩 번역하는 기능은 다음 단계에서 붙일 예정이에요.</p>
+<article class="reader">
+  <header class="reader-header">
+    <p class="eyebrow">원문</p>
+    <h1>{{ content.title if content and content.title else "제목 없음" }}</h1>
+    <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.url }}</a>
+    {% if content %}
+    <p class="meta">문장 {{ content.sentence_count }}개{% if content.lang %} · 언어 {{ content.lang }}{% endif %} · 번역은 다음 단계에서 붙어요</p>
+    {% endif %}
+  </header>
+
+  {% if error %}
+  <div class="card notice" role="alert">
+    <p>{{ error }}</p>
+    <p class="muted">링크가 기사나 글 페이지인지 확인해 주세요. 로그인이 필요한 페이지는 가져올 수 없어요.</p>
+    <a class="secondary" href="{{ url_for('link_detail', link_id=link.id) }}">다시 시도</a>
+    · <a class="secondary" href="{{ url_for('index') }}">다른 링크 등록하기</a>
+  </div>
+  {% else %}
+  {% set ns = namespace(n=0) %}
+  {% for paragraph in content.paragraphs %}
+  <section class="paragraph">
+    {% for sentence in paragraph %}
+    {% set ns.n = ns.n + 1 %}
+    <div class="line" id="s{{ ns.n }}">
+      <span class="line-no">{{ ns.n }}</span>
+      <p class="original">{{ sentence }}</p>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
   <a class="secondary" href="{{ url_for('index') }}">다른 링크 등록하기</a>
-</section>
+  {% endif %}
+</article>
 {% endblock %}
