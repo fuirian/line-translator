@@ -64,6 +64,7 @@
 - 커밋 메시지는 [Conventional Commits](https://www.conventionalcommits.org/) 형식을 따른다.
   - 예: `feat: 링크 본문 추출 추가`, `fix: 마침표 없는 줄 분리 오류 수정`
   - 타입: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `perf`
+- **커밋과 PR에 Claude를 공동작업자로 넣지 않는다.** `Co-Authored-By: Claude ...` 트레일러, "Generated with Claude Code" 같은 문구를 커밋 메시지와 PR 본문에 쓰지 않는다. 작성자는 저장소 주인 한 명만 남긴다.
 - PR은 `.github/pull_request_template.md` 양식을 채워서 연다.
 - 사용자가 요청하지 않으면 커밋, push, PR 생성, 머지를 하지 않는다.
 - `main`에 직접 force push 하지 않는다.
