@@ -19,21 +19,37 @@
 - 저장소 초기 세팅만 된 상태. 기능 구현은 아직 시작하지 않았다.
 - 사용자가 요청하지 않은 기능을 미리 만들지 않는다.
 
-## 기술 스택 (TBD)
+## 기술 스택
 
-아직 정해지지 않았다. 아래 항목은 결정되면 이 섹션을 갱신한다. 결정 전에는 임의로 고르지 말고 사용자에게 물어본다.
+백엔드는 **Python**으로 결정했다 (2026-12-17). 나머지는 아직 정해지지 않았다. TBD 항목은 임의로 고르지 말고 사용자에게 물어본다.
 
 | 영역 | 상태 |
 | --- | --- |
-| 프론트엔드 프레임워크 | TBD |
-| 백엔드 / API | TBD |
-| DB | TBD |
-| 인증 | TBD |
-| 결제 | TBD |
-| 기계번역 API (예: Papago, DeepL, Google 등) | TBD |
+| 언어 | Python 3.12 |
+| 웹 프레임워크 | FastAPI (추정: 추천안으로 시작, 바꿀 수 있음) |
+| 화면 | 서버 렌더링 Jinja2 템플릿 + 순수 CSS (추정: 별도 프론트엔드 프레임워크가 필요해지면 다시 결정) |
+| 테스트 | pytest + FastAPI TestClient |
+| 패키지 관리 | venv + `requirements.txt` / `requirements-dev.txt` |
+| 본문 추출 | TBD (후보: trafilatura, readability-lxml) |
+| 문장 분리 | TBD (후보: pysbd, spaCy, 한국어는 kss) |
+| DB | TBD (지금은 메모리 저장소 `app/store.py`) |
+| 인증 / 결제 | TBD |
+| 기계번역 API (Papago, DeepL, Google 등) | TBD |
 | LLM 제공자 | TBD |
 | 배포 | TBD |
-| 패키지 매니저 | TBD |
+
+### 폴더 구조
+- `app/main.py`: FastAPI 앱과 라우트
+- `app/url_validation.py`: 링크 형식 검증, 내부 주소 차단
+- `app/store.py`: 링크 저장소 (임시 메모리)
+- `app/templates/`, `app/static/`: 화면 템플릿과 CSS
+- `tests/`: pytest 테스트
+
+### 자주 쓰는 명령 (PowerShell)
+- 가상환경 만들기: `python -m venv .venv` 후 `.venv\Scripts\Activate.ps1`
+- 의존성 설치: `pip install -r requirements-dev.txt`
+- 개발 서버: `uvicorn app.main:app --reload` → http://localhost:8000
+- 테스트: `pytest`
 
 ## 설계 원칙
 
@@ -53,7 +69,7 @@
 ## 코드 컨벤션
 
 - 기존 코드의 스타일과 구조를 먼저 따르고, 새 패턴은 필요할 때만 도입한다.
-- 포매터/린터가 설정되면 그 결과를 따른다. (TBD)
+- 포매터/린터가 설정되면 그 결과를 따른다. (TBD, 후보: ruff)
 - 변경은 작고 집중되게. 요청 범위를 벗어난 리팩터링은 따로 제안한다.
 - 주석과 문서는 한국어로 써도 된다. 코드 식별자(변수, 함수명)는 영어로 쓴다.
 
@@ -72,5 +88,5 @@
 ## 작업 방식
 
 - 확실하지 않은 제품 결정(요금제 범위, 비회원 사용 한도, 저장 데이터 범위 등)은 추측해서 구현하지 말고 사용자에게 묻는다.
-- 테스트 도구가 정해지면, 새 기능이나 버그 수정에는 테스트를 함께 추가한다. (TBD)
+- 새 기능이나 버그 수정에는 `tests/`에 pytest 테스트를 함께 추가하고, PR 전에 `pytest`를 통과시킨다.
 - 작업이 끝나면 무엇을 바꿨는지, 어떻게 확인했는지를 짧게 정리한다.

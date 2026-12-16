@@ -2,7 +2,7 @@
 
 외국어 웹 페이지 링크를 붙여넣으면, 본문을 **한 줄씩 원문과 번역을 나란히** 보여주는 웹 앱입니다.
 
-> 🚧 아직 초기 세팅 단계입니다. 기능 구현과 기술 스택 결정 전이에요.
+> 🚧 개발 초기 단계예요. 지금은 링크 등록 화면까지 만들어져 있어요.
 
 ## 주요 기능 (계획)
 
@@ -25,11 +25,24 @@
 
 ## 기술 스택
 
-아직 정하지 않았어요 (TBD). 정해지면 이 섹션과 [CLAUDE.md](CLAUDE.md)를 함께 갱신합니다.
+- 백엔드: Python 3.12, FastAPI
+- 화면: Jinja2 템플릿 + CSS
+- 테스트: pytest
 
-## 개발
+번역 API, DB, 인증 등은 아직 정하지 않았어요. 자세한 상태는 [CLAUDE.md](CLAUDE.md)에 있어요.
 
-설치와 실행 방법은 기술 스택이 정해진 뒤에 추가할게요.
+## 로컬에서 실행하기 (Windows PowerShell)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload
+```
+
+브라우저에서 http://localhost:8000 을 열면 링크 등록 화면이 나와요.
+
+테스트는 `pytest`로 돌려요.
 
 ## 기여
 
