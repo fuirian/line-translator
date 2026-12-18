@@ -1,6 +1,6 @@
 // 화면에 보이는 문장과 그 조금 아래까지만 미리 번역해 두고, 스크롤하면 앞쪽을 계속 번역한다.
 // (긴 글을 끝까지 안 읽으면 아래쪽은 번역하지 않아 무료 한도를 아낀다.)
-// 문장을 누르면 숨겨 둔 번역을 바로 보여주고, 다시 누르면 숨긴다.
+// 문장을 누르면 숨겨 둔 번역을 바로 보여주고, 다시 누르면 숨긴다. (Enter·Space 키도 된다)
 // 아직 번역이 안 끝난 문장을 누르면 그 문장을 먼저 번역한다.
 (() => {
   const container = document.querySelector("[data-translate-url]");
@@ -143,10 +143,29 @@
     }
   }
 
+  // 더블클릭·드래그는 단어를 고르는 동작이라(단어장) 번역을 여닫지 않는다.
+  // 그래서 한 번 누른 것인지 잠깐 기다렸다가 확인한다.
+  let clickTimer = null;
+  const hasSelection = () => {
+    const selection = window.getSelection();
+    return selection && !selection.isCollapsed && selection.toString().trim() !== "";
+  };
   container.addEventListener("click", (event) => {
-    const button = event.target.closest(".original");
-    if (!button || !container.contains(button)) return;
-    toggleLine(button.closest(".line"));
+    const original = event.target.closest(".original");
+    if (!original || !container.contains(original)) return;
+    clearTimeout(clickTimer);
+    if (event.detail > 1) return;
+    clickTimer = setTimeout(() => {
+      if (hasSelection()) return;
+      toggleLine(original.closest(".line"));
+    }, 250);
+  });
+  container.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const original = event.target.closest(".original");
+    if (!original || !container.contains(original)) return;
+    event.preventDefault();
+    toggleLine(original.closest(".line"));
   });
   toggleAllButton.addEventListener("click", toggleAll);
 

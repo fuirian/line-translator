@@ -58,3 +58,22 @@ class TranslationRecord(Base):
     target_lang: Mapped[str] = mapped_column(String(16))
     sentence_index: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
+
+
+class VocabWord(Base):
+    """회원 단어장. 같은 사람이 같은 단어(대소문자 무시)를 두 번 저장하지 않는다."""
+
+    __tablename__ = "vocab_words"
+    __table_args__ = (UniqueConstraint("user_id", "word_key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    word: Mapped[str] = mapped_column(String(100))
+    # 중복 확인용: 앞뒤 공백을 없애고 소문자로 바꾼 단어
+    word_key: Mapped[str] = mapped_column(String(100))
+    meaning: Mapped[str] = mapped_column(Text, default="")
+    lang: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    sentence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

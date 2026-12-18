@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}단어장 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="vocab">
+  <h1>단어장</h1>
+  {% if page is none %}
+  <div class="card notice">
+    <p>가입하면 단어장을 쓸 수 있어요.</p>
+    <p class="muted">번역 화면에서 모르는 단어를 더블클릭하면 뜻과 함께 저장돼요.</p>
+    <a href="{{ url_for('signup') }}">회원가입</a> · <a href="{{ url_for('login') }}">로그인</a>
+  </div>
+  {% else %}
+  <form class="vocab-search" method="get" action="{{ url_for('vocab_page') }}">
+    <input type="search" name="q" value="{{ q }}" placeholder="단어, 뜻, 메모 검색" aria-label="단어장 검색">
+    <button type="submit">검색</button>
+  </form>
+  <p class="muted">{% if q %}"{{ q }}" 검색 결과 {% endif %}단어 {{ page.total }}개</p>
+
+  {% if not page.items %}
+  <div class="card notice">
+    {% if q %}
+    <p>찾는 단어가 없어요.</p>
+    {% else %}
+    <p>아직 저장한 단어가 없어요.</p>
+    <p class="muted">번역 화면에서 단어를 더블클릭하거나 드래그한 뒤 "단어장에 추가"를 눌러 보세요.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <ul class="vocab-list">
+    {% for item in page.items %}
+    <li class="vocab-item card">
+      <div class="vocab-head">
+        <strong class="vocab-word"{% if item.lang %} lang="{{ item.lang }}"{% endif %}>{{ item.word }}</strong>
+        <span class="vocab-meaning">{{ item.meaning or "뜻 없음" }}</span>
+      </div>
+      {% if item.sentence %}
+      <p class="vocab-sentence muted"{% if item.lang %} lang="{{ item.lang }}"{% endif %}>{{ item.sentence }}</p>
+      {% endif %}
+      {% if item.note %}<p class="vocab-note">{{ item.note }}</p>{% endif %}
+      <div class="vocab-actions">
+        {% if item.source_url %}
+        <a class="secondary" href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer nofollow">출처</a>
+        {% endif %}
+        <details>
+          <summary>수정</summary>
+          <form method="post" action="{{ url_for('vocab_edit', word_id=item.id) }}" class="vocab-edit">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input type="hidden" name="page" value="{{ page.page }}">
+            <label>뜻 <input name="meaning" value="{{ item.meaning }}" maxlength="1000"></label>
+            <label>메모 <textarea name="note" rows="2" maxlength="2000">{{ item.note }}</textarea></label>
+            <button type="submit">저장</button>
+          </form>
+        </details>
+        <form method="post" action="{{ url_for('vocab_delete', word_id=item.id) }}">
+          <input type="hidden" name="q" value="{{ q }}">
+          <input type="hidden" name="page" value="{{ page.page }}">
+          <button type="submit" class="link-button">삭제</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+
+  {% if page.pages > 1 %}
+  <nav class="pager" aria-label="페이지">
+    {% if page.page > 1 %}
+    <a href="{{ url_for('vocab_page').include_query_params(q=q, page=page.page - 1) }}">이전</a>
+    {% endif %}
+    <span class="muted">{{ page.page }} / {{ page.pages }}</span>
+    {% if page.page < page.pages %}
+    <a href="{{ url_for('vocab_page').include_query_params(q=q, page=page.page + 1) }}">다음</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
