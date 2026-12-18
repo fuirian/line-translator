@@ -467,23 +467,48 @@ span.original:focus-visible {
 .saved-text { font-size: 1.05rem; margin: 0; }
 .saved-translation { color: var(--accent); }
 
-/* --- 마이페이지 탭 --- */
+/* --- 상단 메뉴바 --- */
 
-.my-tabs {
+.main-menu {
   display: flex;
   gap: 4px;
-  margin: 0 0 20px;
-  border-bottom: 1px solid var(--border);
+  flex: 1;
+  margin-left: 16px;
 }
 
-.my-tabs a {
-  padding: 10px 16px;
+.main-menu a {
+  padding: 6px 12px;
   color: var(--muted);
-  text-decoration: none;
   font-weight: 600;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  text-decoration: none;
+  border-radius: 999px;
 }
 
-.my-tabs a:hover { color: var(--text); }
-.my-tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
+.main-menu a:hover { color: var(--text); background: var(--bg); }
+.main-menu a.active { color: var(--accent); background: #eef2fe; }
+
+@media (max-width: 520px) {
+  .site-header { flex-wrap: wrap; }
+  .main-menu { order: 3; flex-basis: 100%; margin: 4px 0 0; }
+}
+
+/* --- 마이페이지 --- */
+
+.my-account { padding: 20px 24px; }
+.my-account dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
+.my-account dt { color: var(--muted); }
+.my-account dd { margin: 0; }
+
+.my-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 24px; }
+
+.my-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 24px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.my-stat:hover { border-color: var(--accent); }
+.my-stat-number { font-size: 1.8rem; font-weight: 700; }

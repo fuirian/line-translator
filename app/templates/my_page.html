@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}마이페이지 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="vocab">
+  <h1>마이페이지</h1>
+  <div class="card my-account">
+    <dl>
+      <dt>이메일</dt>
+      <dd>{{ user.email }}</dd>
+      <dt>가입일</dt>
+      <dd>{{ user.created_at.year }}년 {{ user.created_at.month }}월 {{ user.created_at.day }}일</dd>
+    </dl>
+  </div>
+  <div class="my-stats">
+    <a class="card my-stat" href="{{ url_for('vocab_page') }}">
+      <span class="my-stat-number">{{ word_count }}</span>
+      <span class="muted">단어장 단어</span>
+    </a>
+    <a class="card my-stat" href="{{ url_for('sentences_page') }}">
+      <span class="my-stat-number">{{ sentence_count }}</span>
+      <span class="muted">저장 문장</span>
+    </a>
+  </div>
+  <form method="post" action="{{ url_for('logout') }}">
+    <button type="submit" class="link-button">로그아웃</button>
+  </form>
+</section>
+{% endblock %}

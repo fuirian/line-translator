@@ -83,6 +83,10 @@ class SavedSentenceStore:
                 return self.find(user_id, link_id, sentence_index), False
             return record, True
 
+    def count(self, user_id: int) -> int:
+        with self._get_db().session() as s:
+            return s.scalar(select(func.count()).where(SavedSentence.user_id == user_id)) or 0
+
     def list(self, user_id: int, query: str = "", page: int = 1) -> Page:
         conditions = [SavedSentence.user_id == user_id]
         query = query.strip()

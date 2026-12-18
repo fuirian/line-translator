@@ -32,7 +32,7 @@ def test_guest_cannot_save(fresh_db):
 
 
 def test_guest_page_shows_signup_prompt():
-    assert "가입하면 문장을 저장할 수 있어요" in TestClient(app).get("/me/sentences").text
+    assert "가입하면 문장을 저장할 수 있어요" in TestClient(app).get("/sentences").text
 
 
 def test_save_sentence_translates_and_stores(fresh_db, fake_translator):
@@ -97,18 +97,18 @@ def test_list_search_note_delete_and_back_link():
     first = c.post("/sentences", json={"link_id": link_id, "sentence_index": 1}).json()["id"]
     c.post("/sentences", json={"link_id": link_id, "sentence_index": 3})
 
-    page = c.get("/me/sentences").text
+    page = c.get("/sentences").text
     assert "문장 2개" in page
     assert f'href="http://testserver/links/{link_id}#s2"' in page
 
-    assert "문장 1개" in c.get("/me/sentences", params={"q": "lazy dog"}).text
-    assert "문장 1개" in c.get("/me/sentences", params={"q": "[ko] the quick"}).text  # 번역으로도
+    assert "문장 1개" in c.get("/sentences", params={"q": "lazy dog"}).text
+    assert "문장 1개" in c.get("/sentences", params={"q": "[ko] the quick"}).text  # 번역으로도
 
     c.post(f"/sentences/{first}/edit", data={"note": "좋은 표현"})
-    assert "좋은 표현" in c.get("/me/sentences", params={"q": "좋은"}).text
+    assert "좋은 표현" in c.get("/sentences", params={"q": "좋은"}).text
 
     assert c.post(f"/sentences/{first}/delete", follow_redirects=False).status_code == 303
-    assert "문장 1개" in c.get("/me/sentences").text
+    assert "문장 1개" in c.get("/sentences").text
 
 
 def test_users_cannot_touch_others_sentences():
@@ -116,28 +116,33 @@ def test_users_cannot_touch_others_sentences():
     link_id = open_link(a)
     sid = a.post("/sentences", json={"link_id": link_id, "sentence_index": 1}).json()["id"]
     b = member("b@example.com")
-    assert "lazy dog" not in b.get("/me/sentences").text
+    assert "lazy dog" not in b.get("/sentences").text
     assert b.post(f"/sentences/{sid}/delete").status_code == 404
     assert b.post(f"/sentences/{sid}/edit", data={"note": "x"}).status_code == 404
 
 
-def test_my_page_tabs():
+def test_menu_bar_and_my_page(fresh_db):
     c = member()
+    link_id = open_link(c)
+    c.post("/sentences", json={"link_id": link_id, "sentence_index": 1})
+    c.post("/vocab", json={"word": "fox"})
+
     home = c.get("/").text
-    assert 'href="http://testserver/me"' in home and "마이페이지" in home
+    for href in ("/vocab", "/sentences", "/me"):
+        assert f'href="http://testserver{href}"' in home
+
+    vocab_page = c.get("/vocab").text
+    assert 'class="active" aria-current="page">단어장' in vocab_page
+    assert 'class="active" aria-current="page">저장 문장' in c.get("/sentences").text
+
+    me = c.get("/me").text
+    assert 'class="active" aria-current="page">마이페이지' in me
+    assert "me@example.com" in me
+    assert '<span class="my-stat-number">1</span>' in me
+
+
+def test_guest_has_no_menu_and_my_page_needs_login():
+    c = TestClient(app)
+    assert "main-menu" not in c.get("/").text
     res = c.get("/me", follow_redirects=False)
-    assert res.headers["location"] == "http://testserver/me/vocab"
-    vocab_tab = c.get("/me/vocab").text
-    assert 'href="http://testserver/me/sentences"' in vocab_tab
-    assert 'class="active" aria-current="page">단어장' in vocab_tab
-    sentences_tab = c.get("/me/sentences").text
-    assert 'class="active" aria-current="page">저장 문장' in sentences_tab
-
-
-def test_old_addresses_redirect_to_my_page():
-    c = member()
-    res = c.get("/vocab", params={"q": "fox"}, follow_redirects=False)
-    assert res.status_code == 301
-    assert res.headers["location"] == "http://testserver/me/vocab?q=fox"
-    res = c.get("/sentences", follow_redirects=False)
-    assert res.headers["location"] == "http://testserver/me/sentences"
+    assert res.headers["location"] == "http://testserver/login"

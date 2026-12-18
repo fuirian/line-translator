@@ -103,6 +103,10 @@ class VocabStore:
                 return self.find(user_id, word), False
             return record, True
 
+    def count(self, user_id: int) -> int:
+        with self._get_db().session() as s:
+            return s.scalar(select(func.count()).where(VocabWord.user_id == user_id)) or 0
+
     def list(self, user_id: int, query: str = "", page: int = 1) -> Page:
         conditions = [VocabWord.user_id == user_id]
         query = query.strip()
