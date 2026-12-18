@@ -28,7 +28,7 @@
   </div>
   {% else %}
   <div class="toolbar">
-    <p class="muted">문장을 누르면 번역이 보여요. 단어를 더블클릭하거나 드래그하면 단어장에 넣을 수 있어요.</p>
+    <p class="muted">문장을 누르면 번역이 보여요. 단어를 드래그하면 번역에서 같은 뜻 부분을 표시하고 단어장에 저장할 수 있어요.</p>
     <button type="button" class="toggle-all" data-toggle-all aria-pressed="false">전체 번역 보기</button>
   </div>
   <p class="error" role="alert" data-translate-error hidden></p>
@@ -36,6 +36,7 @@
 
   <div class="lines"
        {% if translations_enabled %}data-translate-url="{{ url_for('translate_sentences', link_id=link.id) }}"{% endif %}
+       {% if translations_enabled %}data-align-url="{{ url_for('align_sentence', link_id=link.id) }}"{% endif %}
        data-vocab-url="{{ url_for('vocab_add') }}"
        data-vocab-page="{{ url_for('vocab_page') }}"
        data-link-id="{{ link.id }}"
@@ -44,13 +45,13 @@
        data-login-url="{{ url_for('login') }}">
   {% for paragraph in lines %}
   <section class="paragraph">
-    {% for i, original, translated in paragraph %}
+    {% for i, original, translated, alignment in paragraph %}
     <div class="line" id="s{{ i + 1 }}" data-index="{{ i }}">
       <span class="line-no">{{ i + 1 }}</span>
       <div class="line-body">
         {% if translations_enabled %}
         <span class="original" role="button" tabindex="0" aria-expanded="false" aria-controls="t{{ i + 1 }}">{{ original }}</span>
-        <p class="translated" id="t{{ i + 1 }}" lang="{{ target_lang }}" hidden>{{ translated or "" }}</p>
+        <p class="translated" id="t{{ i + 1 }}" lang="{{ target_lang }}" data-alignment="{{ alignment }}" hidden>{{ translated or "" }}</p>
         {% else %}
         <p class="original">{{ original }}</p>
         {% endif %}
@@ -67,9 +68,9 @@
 
 {% block scripts %}
 {% if translations_enabled and content %}
-<script src="{{ url_for('static', path='reader.js') }}" defer></script>
+<script src="{{ asset_url(request, 'reader.js') }}" defer></script>
 {% endif %}
 {% if content %}
-<script src="{{ url_for('static', path='vocab.js') }}" defer></script>
+<script src="{{ asset_url(request, 'vocab.js') }}" defer></script>
 {% endif %}
 {% endblock %}

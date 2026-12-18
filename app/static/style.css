@@ -335,23 +335,6 @@ span.original:focus-visible {
 
 /* --- 단어장 --- */
 
-.vocab-add {
-  position: absolute;
-  z-index: 10;
-  padding: 6px 12px;
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #fff;
-  background: var(--accent);
-  border: none;
-  border-radius: 999px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
-  cursor: pointer;
-}
-
-.vocab-add:hover { background: var(--accent-hover); }
-
 .vocab-popup {
   position: absolute;
   z-index: 11;
@@ -362,6 +345,31 @@ span.original:focus-visible {
 }
 
 .vocab-popup p { margin: 0 0 6px; }
+.vocab-popup-meaning { color: var(--accent); }
+
+.vocab-save {
+  margin-top: 4px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.vocab-save:hover { background: var(--accent-hover); }
+
+.word-mark {
+  color: inherit;
+  background: #ffe58a;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.original::selection { background: #ffe58a; }
 .vocab-popup a { color: var(--accent); }
 
 .vocab h1 { margin: 0 0 16px; font-size: 1.5rem; }

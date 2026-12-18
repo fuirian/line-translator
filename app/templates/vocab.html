@@ -8,7 +8,7 @@
   {% if page is none %}
   <div class="card notice">
     <p>가입하면 단어장을 쓸 수 있어요.</p>
-    <p class="muted">번역 화면에서 모르는 단어를 더블클릭하면 뜻과 함께 저장돼요.</p>
+    <p class="muted">번역 화면에서 모르는 단어를 드래그하면 뜻과 함께 저장할 수 있어요.</p>
     <a href="{{ url_for('signup') }}">회원가입</a> · <a href="{{ url_for('login') }}">로그인</a>
   </div>
   {% else %}
@@ -24,7 +24,7 @@
     <p>찾는 단어가 없어요.</p>
     {% else %}
     <p>아직 저장한 단어가 없어요.</p>
-    <p class="muted">번역 화면에서 단어를 더블클릭하거나 드래그한 뒤 "단어장에 추가"를 눌러 보세요.</p>
+    <p class="muted">번역 화면에서 단어를 드래그한 뒤 "단어장에 저장"을 눌러 보세요.</p>
     {% endif %}
   </div>
   {% endif %}

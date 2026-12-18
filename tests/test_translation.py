@@ -39,7 +39,7 @@ def test_translate_only_requested_sentences(fake_translator):
     fox = "The quick brown fox jumps over the lazy dog."
     res = client.post(api, json={"indices": [1]})  # 0번은 제목 "Test Article"
     assert res.status_code == 200
-    assert res.json() == {"translations": {"1": f"[ko] {fox}"}}
+    assert res.json() == {"translations": {"1": f"[ko] {fox}"}, "alignments": {}}
     assert fake_translator.calls == [[fox]]
 
 

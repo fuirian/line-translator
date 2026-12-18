@@ -2,12 +2,19 @@ from __future__ import annotations
 
 from app.config import Settings
 from app.translation.azure import AzureTranslator
-from app.translation.base import TranslationError, Translator
+from app.translation.base import Translated, TranslationError, Translator
 from app.translation.deepl import DeepLTranslator
-from app.translation.fallback import FallbackTranslator
+from app.translation.fallback import FallbackTranslator, translate_detailed
 from app.translation.google import GoogleTranslator
 
-__all__ = ["FallbackTranslator", "TranslationError", "Translator", "build_translator"]
+__all__ = [
+    "FallbackTranslator",
+    "Translated",
+    "TranslationError",
+    "Translator",
+    "build_translator",
+    "translate_detailed",
+]
 
 # 키가 있는 엔진만, 이 순서대로 쓴다: 한도가 가장 큰 Azure가 기본이고 나머지는 예비.
 ENGINE_ORDER = ("azure", "deepl", "google")

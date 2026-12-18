@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import Protocol
 
 import httpx
@@ -29,6 +30,17 @@ class TranslationError(Exception):
     def __init__(self, message: str, cooldown: int = COOLDOWN_SERVER) -> None:
         super().__init__(message)
         self.cooldown = cooldown
+
+
+@dataclass(frozen=True)
+class Translated:
+    """번역 한 문장. alignment는 Azure 단어 정렬 문자열(없으면 None).
+
+    형식: "원문시작:원문끝-번역시작:번역끝" 을 공백으로 이은 것 (끝 위치 포함, 문자 단위).
+    """
+
+    text: str
+    alignment: str | None = None
 
 
 class Translator(Protocol):
@@ -72,12 +84,18 @@ class HttpTranslator:
     async def translate(
         self, texts: list[str], target_lang: str, source_lang: str | None = None
     ) -> list[str]:
+        return [t.text for t in await self.translate_detailed(texts, target_lang, source_lang)]
+
+    async def translate_detailed(
+        self, texts: list[str], target_lang: str, source_lang: str | None = None
+    ) -> list[Translated]:
+        """translate와 같지만, 엔진이 주면 단어 정렬(alignment)도 함께 돌려준다."""
         if not texts:
             return []
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
         client = self._client or httpx.AsyncClient(timeout=TIMEOUT)
 
-        async def run(batch: list[str]) -> list[str]:
+        async def run(batch: list[str]) -> list[Translated]:
             async with semaphore:
                 try:
                     res = await self.send(client, batch, target_lang, source_lang)
@@ -86,7 +104,7 @@ class HttpTranslator:
                 if res.status_code != 200:
                     raise self.error_for(res)
                 try:
-                    result = self.parse(res)
+                    result = self.parse_detailed(res)
                 except (ValueError, KeyError, TypeError, IndexError) as exc:
                     raise TranslationError("번역 결과가 올바르지 않아요.") from exc
                 if len(result) != len(batch):
@@ -99,7 +117,7 @@ class HttpTranslator:
         finally:
             if self._client is None:
                 await client.aclose()
-        return [text for batch in results for text in batch]
+        return [item for batch in results for item in batch]
 
     async def send(
         self,
@@ -112,6 +130,9 @@ class HttpTranslator:
 
     def parse(self, res: httpx.Response) -> list[str]:
         raise NotImplementedError
+
+    def parse_detailed(self, res: httpx.Response) -> list[Translated]:
+        return [Translated(text) for text in self.parse(res)]
 
     def error_for(self, res: httpx.Response) -> TranslationError:
         return common_error(res.status_code, self.name)
