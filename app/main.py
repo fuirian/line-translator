@@ -13,12 +13,14 @@ from pydantic import BaseModel, Field
 from app import auth
 from app.config import get_settings
 from app.db import Database
+from app.dictionary import AzureDictionary, find_meaning
 from app.extract import ExtractionError, extract_article
 from app.fetcher import FetchError, fetch_html
 from app.sentences import split_paragraphs
 from app.store import Content, Link, LinkStore
 from app.translation import TranslationError, build_translator
 from app.url_validation import InvalidUrlError, normalize_url
+from app.vocab import VocabError, VocabStore, clean_word
 
 BASE_DIR = Path(__file__).resolve().parent
 VISITOR_COOKIE = "lt_visitor"
@@ -33,9 +35,16 @@ settings = get_settings()
 app.state.fetch_html = fetch_html
 app.state.translator = build_translator(settings)
 app.state.target_lang = settings.target_lang
+# 단어 뜻 사전 조회는 Azure 키가 있을 때만 (없으면 번역 엔진으로 단어를 번역한다)
+app.state.dictionary = (
+    AzureDictionary(settings.azure_translator_key, settings.azure_translator_region)
+    if settings.azure_translator_key
+    else None
+)
 app.state.db = Database(settings.database_url)
 app.state.db.migrate()
 store = LinkStore(lambda: app.state.db)
+vocab = VocabStore(lambda: app.state.db)
 
 
 def _cookie_options(request: Request) -> dict:
@@ -117,6 +126,7 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             "lines": _pair_lines(link.content, translations),
             "translations_enabled": app.state.translator is not None,
             "target_lang": target_lang,
+            "logged_in": request.state.user is not None,
         },
     )
 
@@ -146,6 +156,107 @@ async def translate_sentences(
     except TranslationError as exc:
         return _json_error(502, str(exc))
     return JSONResponse({"translations": {str(i): t for i, t in result.items()}})
+
+
+# --- 단어장 (회원 전용) ---
+
+SIGNUP_REQUIRED = "가입하면 단어장을 쓸 수 있어요."
+
+
+class VocabAddRequest(BaseModel):
+    word: str = Field(min_length=1, max_length=200)
+    link_id: str | None = Field(default=None, max_length=32)
+    sentence_index: int | None = None
+
+
+@app.post("/vocab", name="vocab_add")
+async def vocab_add(request: Request, body: VocabAddRequest) -> JSONResponse:
+    """번역 화면에서 고른 단어를 단어장에 넣는다. 뜻은 사전 → 번역 엔진 순서로 채운다.
+
+    원문 문장과 출처는 클라이언트가 보낸 값을 믿지 않고, 본인 링크에서 서버가 꺼낸다.
+    """
+    user = request.state.user
+    if user is None:
+        return JSONResponse(
+            {"detail": SIGNUP_REQUIRED, "signup_url": str(request.url_for("signup"))},
+            status_code=401,
+        )
+    try:
+        word = clean_word(body.word)
+    except VocabError as exc:
+        return _json_error(400, str(exc))
+
+    existing = await run_in_threadpool(vocab.find, user.id, word)
+    if existing is not None:
+        return JSONResponse(_vocab_json(existing, created=False))
+
+    lang = sentence = source_url = None
+    if body.link_id:
+        link = await run_in_threadpool(store.get, body.link_id, f"user:{user.id}")
+        if link is None:
+            return _json_error(404, "링크를 찾을 수 없어요.")
+        source_url = link.url
+        if link.content is not None:
+            lang = link.content.lang
+            sentences = link.content.sentences
+            if body.sentence_index is not None and 0 <= body.sentence_index < len(sentences):
+                sentence = sentences[body.sentence_index]
+
+    meaning = await find_meaning(
+        word, lang, app.state.target_lang, app.state.dictionary, app.state.translator
+    )
+    try:
+        record, created = await run_in_threadpool(
+            vocab.add, user.id, word, meaning.as_text(), lang, sentence, source_url
+        )
+    except VocabError as exc:
+        return _json_error(400, str(exc))
+    return JSONResponse(_vocab_json(record, created=created), status_code=201 if created else 200)
+
+
+def _vocab_json(record, created: bool) -> dict:
+    return {"id": record.id, "word": record.word, "meaning": record.meaning, "created": created}
+
+
+@app.get("/vocab", response_class=HTMLResponse, name="vocab_page")
+def vocab_page(request: Request, q: str = "", page: int = 1):
+    user = request.state.user
+    if user is None:
+        return templates.TemplateResponse(request, "vocab.html", {"page": None, "q": ""})
+    result = vocab.list(user.id, q[:100], page)
+    return templates.TemplateResponse(request, "vocab.html", {"page": result, "q": q[:100]})
+
+
+@app.post("/vocab/{word_id}/edit", name="vocab_edit")
+def vocab_edit(
+    request: Request,
+    word_id: int,
+    meaning: str = Form(""),
+    note: str = Form(""),
+    q: str = Form(""),
+    page: int = Form(1),
+):
+    user = request.state.user
+    if user is None:
+        return RedirectResponse(request.url_for("login"), status_code=303)
+    if not vocab.update(user.id, word_id, meaning, note):
+        raise HTTPException(status_code=404, detail="단어를 찾을 수 없어요.")
+    return _back_to_vocab(request, q, page)
+
+
+@app.post("/vocab/{word_id}/delete", name="vocab_delete")
+def vocab_delete(request: Request, word_id: int, q: str = Form(""), page: int = Form(1)):
+    user = request.state.user
+    if user is None:
+        return RedirectResponse(request.url_for("login"), status_code=303)
+    if not vocab.delete(user.id, word_id):
+        raise HTTPException(status_code=404, detail="단어를 찾을 수 없어요.")
+    return _back_to_vocab(request, q, page)
+
+
+def _back_to_vocab(request: Request, q: str, page: int) -> RedirectResponse:
+    url = request.url_for("vocab_page").include_query_params(q=q, page=page)
+    return RedirectResponse(url, status_code=303)
 
 
 # --- 회원가입 / 로그인 / 로그아웃 ---

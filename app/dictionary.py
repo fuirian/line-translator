@@ -1,0 +1,134 @@
+"""단어장에 넣을 단어의 뜻 찾기.
+
+1. Azure Translator 사전 조회(Dictionary Lookup): 품사별로 여러 뜻을 준다.
+   번역과 같은 키·같은 무료 한도(월 200만 자)를 쓰고, 영어 ↔ 다른 언어 짝만 된다.
+   문서: https://learn.microsoft.com/azure/ai-services/translator/text-translation/reference/v3/dictionary-lookup
+2. 사전에 없거나(숙어, 고유명사, 영어가 아닌 원문) Azure 키가 없으면
+   지금 쓰는 번역 엔진으로 단어를 번역한 결과를 뜻으로 쓴다.
+3. 둘 다 안 되면 뜻을 비워 두고, 사용자가 단어장에서 직접 적는다.
+
+외부 사전 데이터(Wiktionary 등)를 내려받아 두지는 않는다 (용량·라이선스 관리 부담).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+
+import httpx
+
+from app.translation.base import TIMEOUT, TranslationError, Translator
+
+logger = logging.getLogger(__name__)
+
+LOOKUP_URL = "https://api.cognitive.microsofttranslator.com/dictionary/lookup"
+MAX_WORD_LENGTH = 100  # Azure 사전 조회 한 단어 최대 길이
+MAX_SENSES = 5  # 뜻은 많이 써도 다섯 개까지만
+
+POS_LABELS = {
+    "NOUN": "명사",
+    "VERB": "동사",
+    "ADJ": "형용사",
+    "ADV": "부사",
+    "PRON": "대명사",
+    "PREP": "전치사",
+    "CONJ": "접속사",
+    "DET": "한정사",
+    "MODAL": "조동사",
+}
+
+
+@dataclass
+class Sense:
+    text: str
+    pos: str | None = None  # 한국어 품사 이름 (예: "동사")
+
+
+@dataclass
+class Meaning:
+    senses: list[Sense] = field(default_factory=list)
+    source: str = "none"  # "dictionary" | "translation" | "none"
+
+    def as_text(self) -> str:
+        """단어장에 저장할 한 줄: '날다, 비행하다 (동사) · 파리 (명사)'."""
+        groups: dict[str | None, list[str]] = {}
+        for sense in self.senses:
+            groups.setdefault(sense.pos, []).append(sense.text)
+        parts = []
+        for pos, texts in groups.items():
+            joined = ", ".join(texts)
+            parts.append(f"{joined} ({pos})" if pos else joined)
+        return " · ".join(parts)
+
+
+class AzureDictionary:
+    def __init__(
+        self, api_key: str, region: str | None = None, client: httpx.AsyncClient | None = None
+    ) -> None:
+        self._api_key = api_key
+        self._region = region
+        self._client = client
+
+    async def lookup(self, word: str, source_lang: str, target_lang: str) -> list[Sense]:
+        """사전에 없으면 빈 목록. 영어가 아닌 짝은 부르지 않는다."""
+        if "en" not in (source_lang, target_lang) or source_lang == target_lang:
+            return []
+        params = {"api-version": "3.0", "from": source_lang, "to": target_lang}
+        headers = {"Ocp-Apim-Subscription-Key": self._api_key}
+        if self._region:
+            headers["Ocp-Apim-Subscription-Region"] = self._region
+        client = self._client or httpx.AsyncClient(timeout=TIMEOUT)
+        try:
+            res = await client.post(
+                LOOKUP_URL, params=params, headers=headers, json=[{"Text": word}]
+            )
+        except httpx.HTTPError as exc:
+            raise TranslationError("사전 서버에 연결하지 못했어요.") from exc
+        finally:
+            if self._client is None:
+                await client.aclose()
+        if res.status_code != 200:
+            raise TranslationError(f"사전을 찾지 못했어요. (azure {res.status_code})")
+        try:
+            items = res.json()[0]["translations"]
+            senses = [
+                Sense(text=item["displayTarget"], pos=POS_LABELS.get(item.get("posTag")))
+                for item in sorted(items, key=lambda i: -float(i.get("confidence", 0)))
+            ]
+        except (ValueError, KeyError, TypeError, IndexError) as exc:
+            raise TranslationError("사전 결과가 올바르지 않아요.") from exc
+        # 같은 뜻이 품사만 달리 여러 번 나오면 하나만 둔다.
+        seen, unique = set(), []
+        for sense in senses:
+            if sense.text not in seen:
+                seen.add(sense.text)
+                unique.append(sense)
+        return unique[:MAX_SENSES]
+
+
+async def find_meaning(
+    word: str,
+    source_lang: str | None,
+    target_lang: str,
+    dictionary: AzureDictionary | None,
+    translator: Translator | None,
+) -> Meaning:
+    """사전 → 번역 순서로 뜻을 찾는다. 실패해도 예외 없이 빈 뜻을 돌려준다."""
+    source = (source_lang or "").lower().split("-")[0] or None
+    if dictionary is not None and source:
+        try:
+            senses = await dictionary.lookup(word, source, target_lang)
+        except TranslationError as exc:
+            logger.warning("사전 조회 실패: %s", exc)
+            senses = []
+        if senses:
+            return Meaning(senses=senses, source="dictionary")
+    if translator is not None and source != target_lang:
+        try:
+            [translated] = await translator.translate([word], target_lang, source)
+        except (TranslationError, ValueError) as exc:
+            logger.warning("단어 번역 실패: %s", exc)
+        else:
+            if translated.strip() and translated.strip().lower() != word.lower():
+                return Meaning(senses=[Sense(text=translated.strip())], source="translation")
+    return Meaning()
