@@ -42,8 +42,11 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || "번역하지 못했어요.");
+    const alignments = data.alignments || {};
     batch.forEach((line) => {
-      translationOf(line).textContent = data.translations[line.dataset.index] ?? "";
+      const el = translationOf(line);
+      el.textContent = data.translations[line.dataset.index] ?? "";
+      el.dataset.alignment = alignments[line.dataset.index] ?? "";
     });
   }
 
@@ -170,4 +173,13 @@
   toggleAllButton.addEventListener("click", toggleAll);
 
   startPrefetch();
+
+  // 단어 표시(vocab.js)가 번역을 준비하고 여는 데 쓴다.
+  window.lineReader = {
+    async open(line) {
+      await ensureTranslated([line]);
+      setOpen(line, true);
+      updateToggleAll();
+    },
+  };
 })();

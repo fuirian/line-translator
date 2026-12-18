@@ -50,6 +50,15 @@ def fake_translator():
 
 
 @pytest.fixture(autouse=True)
+def no_aligner():
+    """단어 정렬용 Azure 엔진은 기본으로 끈다. 필요한 테스트에서 가짜를 넣는다."""
+    original = app.state.aligner
+    app.state.aligner = None
+    yield
+    app.state.aligner = original
+
+
+@pytest.fixture(autouse=True)
 def fake_fetch():
     """테스트에서는 실제 인터넷에 접속하지 않는다."""
     calls = []

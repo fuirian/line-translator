@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -108,12 +108,37 @@ class LinkStore:
             )
             return {index: text for index, text in rows}
 
-    def save_translations(self, link_id: str, target_lang: str, items: dict[int, str]) -> None:
+    def alignments(self, link_id: str, target_lang: str) -> dict[int, str]:
+        """번역에 단어 정렬이 있는 문장만."""
+        with self._get_db().session() as s:
+            rows = s.execute(
+                select(TranslationRecord.sentence_index, TranslationRecord.alignment).where(
+                    TranslationRecord.link_id == link_id,
+                    TranslationRecord.target_lang == target_lang,
+                    TranslationRecord.alignment.is_not(None),
+                )
+            )
+            return {index: alignment for index, alignment in rows}
+
+    def save_translations(
+        self,
+        link_id: str,
+        target_lang: str,
+        items: dict[int, str],
+        alignments: dict[int, str | None] | None = None,
+    ) -> None:
         if not items:
             return
         db = self._get_db()
+        alignments = alignments or {}
         rows = [
-            {"link_id": link_id, "target_lang": target_lang, "sentence_index": i, "text": t}
+            {
+                "link_id": link_id,
+                "target_lang": target_lang,
+                "sentence_index": i,
+                "text": t,
+                "alignment": alignments.get(i),
+            }
             for i, t in items.items()
         ]
         insert = pg_insert if db.engine.dialect.name == "postgresql" else sqlite_insert
@@ -121,4 +146,27 @@ class LinkStore:
         stmt = insert(TranslationRecord).values(rows).on_conflict_do_nothing()
         with db.session() as s:
             s.execute(stmt)
+            s.commit()
+
+    def replace_translation(
+        self, link_id: str, target_lang: str, index: int, text: str, alignment: str | None
+    ) -> None:
+        """한 문장의 번역을 정렬이 있는 새 번역으로 바꾼다 (예전 번역에 정렬이 없을 때)."""
+        with self._get_db().session() as s:
+            s.execute(
+                delete(TranslationRecord).where(
+                    TranslationRecord.link_id == link_id,
+                    TranslationRecord.target_lang == target_lang,
+                    TranslationRecord.sentence_index == index,
+                )
+            )
+            s.add(
+                TranslationRecord(
+                    link_id=link_id,
+                    target_lang=target_lang,
+                    sentence_index=index,
+                    text=text,
+                    alignment=alignment,
+                )
+            )
             s.commit()

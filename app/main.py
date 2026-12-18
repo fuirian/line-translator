@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import secrets
 from pathlib import Path
 
@@ -18,7 +19,8 @@ from app.extract import ExtractionError, extract_article
 from app.fetcher import FetchError, fetch_html
 from app.sentences import split_paragraphs
 from app.store import Content, Link, LinkStore
-from app.translation import TranslationError, build_translator
+from app.translation import TranslationError, build_translator, translate_detailed
+from app.translation.azure import AzureTranslator
 from app.url_validation import InvalidUrlError, normalize_url
 from app.vocab import VocabError, VocabStore, clean_word
 
@@ -30,11 +32,40 @@ MAX_SENTENCES_PER_REQUEST = 200
 app = FastAPI(title="한 줄 번역기")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+
+
+def _asset_versions() -> dict[str, str]:
+    """정적 파일 내용 해시. 주소 뒤에 ?v=로 붙여서, 파일이 바뀌면 브라우저가 새로 받게 한다."""
+    return {
+        path.relative_to(BASE_DIR / "static").as_posix(): hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()[:10]
+        for path in (BASE_DIR / "static").rglob("*")
+        if path.is_file()
+    }
+
+
+_ASSET_VERSIONS = _asset_versions()
+
+
+def asset_url(request: Request, path: str) -> str:
+    url = request.url_for("static", path=path)
+    version = _ASSET_VERSIONS.get(path)
+    return str(url.include_query_params(v=version)) if version else str(url)
+
+
+templates.env.globals["asset_url"] = asset_url
 settings = get_settings()
 # 테스트에서 바꿔 끼울 수 있게 앱 상태에 둔다.
 app.state.fetch_html = fetch_html
 app.state.translator = build_translator(settings)
 app.state.target_lang = settings.target_lang
+# 단어 정렬(원문 단어 ↔ 번역문 위치)은 Azure만 준다. 정렬 없는 예전 번역을 다시 번역할 때 쓴다.
+app.state.aligner = (
+    AzureTranslator(settings.azure_translator_key, settings.azure_translator_region)
+    if settings.azure_translator_key
+    else None
+)
 # 단어 뜻 사전 조회는 Azure 키가 있을 때만 (없으면 번역 엔진으로 단어를 번역한다)
 app.state.dictionary = (
     AzureDictionary(settings.azure_translator_key, settings.azure_translator_region)
@@ -116,6 +147,9 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
     translations = (
         await run_in_threadpool(store.translations, link.id, target_lang) if link.content else {}
     )
+    alignments = (
+        await run_in_threadpool(store.alignments, link.id, target_lang) if link.content else {}
+    )
     return templates.TemplateResponse(
         request,
         "link_detail.html",
@@ -123,7 +157,7 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             "link": link,
             "content": link.content,
             "error": error,
-            "lines": _pair_lines(link.content, translations),
+            "lines": _pair_lines(link.content, translations, alignments),
             "translations_enabled": app.state.translator is not None,
             "target_lang": target_lang,
             "logged_in": request.state.user is not None,
@@ -152,10 +186,53 @@ async def translate_sentences(
 
     target_lang = app.state.target_lang
     try:
-        result = await translate_content(link, translator, target_lang, body.indices)
+        result, alignments = await translate_content(link, translator, target_lang, body.indices)
     except TranslationError as exc:
         return _json_error(502, str(exc))
-    return JSONResponse({"translations": {str(i): t for i, t in result.items()}})
+    return JSONResponse(
+        {
+            "translations": {str(i): t for i, t in result.items()},
+            "alignments": {str(i): a for i, a in alignments.items() if i in result and a},
+        }
+    )
+
+
+class AlignRequest(BaseModel):
+    index: int
+
+
+@app.post("/links/{link_id}/alignment", name="align_sentence")
+async def align_sentence(request: Request, link_id: str, body: AlignRequest) -> JSONResponse:
+    """한 문장의 단어 정렬. 저장된 정렬이 없으면 Azure로 그 문장만 다시 번역해서 정렬을 받는다.
+
+    정렬이 없으면(엔진·언어가 지원하지 않음) alignment는 빈 문자열이고,
+    다시 부르지 않게 빈 문자열로 저장해 둔다.
+    """
+    link = await run_in_threadpool(store.get, link_id, owner_of(request))
+    if link is None or link.content is None:
+        return _json_error(404, "링크를 찾을 수 없어요.")
+    sentences = link.content.sentences
+    if not 0 <= body.index < len(sentences):
+        return _json_error(400, "잘못된 문장 번호예요.")
+    target_lang = app.state.target_lang
+    saved = await run_in_threadpool(store.alignments, link.id, target_lang)
+    translations = await run_in_threadpool(store.translations, link.id, target_lang)
+    if body.index in saved:
+        return JSONResponse(
+            {"translation": translations.get(body.index), "alignment": saved[body.index]}
+        )
+    aligner = app.state.aligner
+    if aligner is None or link.content.lang == target_lang:
+        return JSONResponse({"translation": translations.get(body.index), "alignment": ""})
+    try:
+        [result] = await translate_detailed(aligner, [sentences[body.index]], target_lang)
+    except TranslationError:
+        return JSONResponse({"translation": translations.get(body.index), "alignment": ""})
+    alignment = result.alignment or ""
+    await run_in_threadpool(
+        store.replace_translation, link.id, target_lang, body.index, result.text, alignment
+    )
+    return JSONResponse({"translation": result.text, "alignment": alignment})
 
 
 # --- 단어장 (회원 전용) ---
@@ -165,6 +242,8 @@ SIGNUP_REQUIRED = "가입하면 단어장을 쓸 수 있어요."
 
 class VocabAddRequest(BaseModel):
     word: str = Field(min_length=1, max_length=200)
+    # 번역문에서 이 단어에 해당하는 부분 (단어 정렬로 찾은 것). 사전에 없을 때 뜻으로 쓴다.
+    context_meaning: str | None = Field(default=None, max_length=200)
     link_id: str | None = Field(default=None, max_length=32)
     sentence_index: int | None = None
 
@@ -202,12 +281,19 @@ async def vocab_add(request: Request, body: VocabAddRequest) -> JSONResponse:
             if body.sentence_index is not None and 0 <= body.sentence_index < len(sentences):
                 sentence = sentences[body.sentence_index]
 
+    context = (body.context_meaning or "").strip()
+    # 문맥 뜻이 있으면 번역 엔진을 다시 부르지 않는다 (비용)
     meaning = await find_meaning(
-        word, lang, app.state.target_lang, app.state.dictionary, app.state.translator
+        word,
+        lang,
+        app.state.target_lang,
+        app.state.dictionary,
+        None if context else app.state.translator,
     )
+    meaning_text = meaning.as_text() or context
     try:
         record, created = await run_in_threadpool(
-            vocab.add, user.id, word, meaning.as_text(), lang, sentence, source_url
+            vocab.add, user.id, word, meaning_text, lang, sentence, source_url
         )
     except VocabError as exc:
         return _json_error(400, str(exc))
@@ -339,33 +425,39 @@ async def load_content(link: Link) -> Content:
 
 async def translate_content(
     link: Link, translator, target_lang: str, indices: list[int]
-) -> dict[int, str]:
+) -> tuple[dict[int, str], dict[int, str]]:
+    """(문장 번호 → 번역, 문장 번호 → 단어 정렬). 정렬은 있는 문장만."""
     content = link.content
     sentences = content.sentences
     wanted = list(dict.fromkeys(indices))
     if content.lang and content.lang == target_lang:
         # 원문이 이미 대상 언어면 번역하지 않는다 (비용 절약)
-        return {i: sentences[i] for i in wanted}
+        return {i: sentences[i] for i in wanted}, {}
 
     saved = await run_in_threadpool(store.translations, link.id, target_lang)
+    alignments = await run_in_threadpool(store.alignments, link.id, target_lang)
     missing = [i for i in wanted if i not in saved]
     if missing:
-        translated = await translator.translate([sentences[i] for i in missing], target_lang)
-        new = dict(zip(missing, translated, strict=True))
-        await run_in_threadpool(store.save_translations, link.id, target_lang, new)
+        translated = await translate_detailed(
+            translator, [sentences[i] for i in missing], target_lang
+        )
+        new = {i: t.text for i, t in zip(missing, translated, strict=True)}
+        new_alignments = {i: t.alignment for i, t in zip(missing, translated, strict=True)}
+        await run_in_threadpool(store.save_translations, link.id, target_lang, new, new_alignments)
         saved.update(new)
-    return {i: saved[i] for i in wanted}
+        alignments.update({i: a for i, a in new_alignments.items() if a})
+    return {i: saved[i] for i in wanted}, alignments
 
 
-def _pair_lines(content: Content | None, translations: dict[int, str]):
-    """화면용: 문단마다 (문장 번호, 원문, 저장된 번역 또는 None) 목록."""
+def _pair_lines(content: Content | None, translations: dict[int, str], alignments: dict[int, str]):
+    """화면용: 문단마다 (문장 번호, 원문, 저장된 번역 또는 None, 단어 정렬 또는 "") 목록."""
     if content is None:
         return []
     result, n = [], 0
     for paragraph in content.paragraphs:
         rows = []
         for original in paragraph:
-            rows.append((n, original, translations.get(n)))
+            rows.append((n, original, translations.get(n), alignments.get(n) or ""))
             n += 1
         result.append(rows)
     return result

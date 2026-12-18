@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Callable
 
-from app.translation.base import TranslationError, Translator
+from app.translation.base import Translated, TranslationError, Translator
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +29,18 @@ class FallbackTranslator:
     async def translate(
         self, texts: list[str], target_lang: str, source_lang: str | None = None
     ) -> list[str]:
+        return [t.text for t in await self.translate_detailed(texts, target_lang, source_lang)]
+
+    async def translate_detailed(
+        self, texts: list[str], target_lang: str, source_lang: str | None = None
+    ) -> list[Translated]:
         last_error: TranslationError | None = None
         now = self._clock()
         for engine in self.engines:
             if self._resting_until.get(engine.name, 0) > now:
                 continue
             try:
-                return await engine.translate(texts, target_lang, source_lang)
+                return await translate_detailed(engine, texts, target_lang, source_lang)
             except TranslationError as exc:
                 logger.warning("번역 엔진 %s 실패: %s", engine.name, exc)
                 self._resting_until[engine.name] = self._clock() + exc.cooldown
@@ -49,3 +54,13 @@ class FallbackTranslator:
     def available(self) -> list[str]:
         now = self._clock()
         return [e.name for e in self.engines if self._resting_until.get(e.name, 0) <= now]
+
+
+async def translate_detailed(
+    engine, texts: list[str], target_lang: str, source_lang: str | None = None
+) -> list[Translated]:
+    """정렬을 줄 수 있는 엔진이면 정렬까지, 아니면 번역문만."""
+    detailed = getattr(engine, "translate_detailed", None)
+    if detailed is not None:
+        return await detailed(texts, target_lang, source_lang)
+    return [Translated(t) for t in await engine.translate(texts, target_lang, source_lang)]

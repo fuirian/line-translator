@@ -58,6 +58,8 @@ class TranslationRecord(Base):
     target_lang: Mapped[str] = mapped_column(String(16))
     sentence_index: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
+    # Azure 단어 정렬 (원문 단어 ↔ 번역문 위치). 다른 엔진이 번역했으면 None.
+    alignment: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class VocabWord(Base):
