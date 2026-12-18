@@ -214,7 +214,6 @@
           word: pick.word,
           link_id: linkId,
           sentence_index: Number(pick.line.dataset.index),
-          context_meaning: pick.meaning || null,
         }),
       });
       const data = await res.json().catch(() => ({}));

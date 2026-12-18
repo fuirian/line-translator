@@ -258,3 +258,38 @@ async def test_azure_dictionary_skips_non_english_pairs():
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     assert await AzureDictionary("key", None, client).lookup("chat", "fr", "ko") == []
+
+
+def test_vocab_page_links_back_to_sentence():
+    c = member()
+    link_id = open_link(c)
+    c.post("/vocab", json={"word": "fox", "link_id": link_id, "sentence_index": 1})
+    page = c.get("/vocab").text
+    assert f'href="http://testserver/links/{link_id}#s2"' in page
+    assert "원문에서 보기" in page
+
+
+def test_word_without_link_has_no_back_button():
+    c = member()
+    c.post("/vocab", json={"word": "fox"})
+    assert "원문에서 보기" not in c.get("/vocab").text
+
+
+async def test_find_meaning_normalizes_curly_apostrophe(fake_translator):
+    dictionary = FakeDictionary([])
+    meaning = await find_meaning("Australia’s", "en", "ko", dictionary, fake_translator)
+    assert dictionary.calls[0][0] == "Australia's"
+    assert fake_translator.calls == [["Australia's"]]  # 사전에 없으면 단어만 번역
+    assert meaning.as_text() == "[ko] Australia's"
+
+
+async def test_find_meaning_tries_lowercase_for_sentence_start():
+    class LowercaseOnly(FakeDictionary):
+        async def lookup(self, word, source_lang, target_lang):
+            self.calls.append(word)
+            return [Sense("십대", "명사")] if word == "teenagers" else []
+
+    dictionary = LowercaseOnly()
+    meaning = await find_meaning("Teenagers", "en", "ko", dictionary, None)
+    assert dictionary.calls == ["Teenagers", "teenagers"]
+    assert meaning.source == "dictionary"

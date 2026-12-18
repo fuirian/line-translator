@@ -71,6 +71,8 @@ class VocabStore:
         lang: str | None = None,
         sentence: str | None = None,
         source_url: str | None = None,
+        link_id: str | None = None,
+        sentence_index: int | None = None,
     ) -> tuple[VocabWord, bool]:
         """(단어, 새로 저장했는지). 이미 있으면 그 단어를 그대로 돌려준다."""
         word = clean_word(word)
@@ -89,6 +91,8 @@ class VocabStore:
                 lang=lang,
                 sentence=(sentence or None) and sentence[:MAX_SENTENCE_LENGTH],
                 source_url=source_url,
+                link_id=link_id,
+                sentence_index=sentence_index,
                 note="",
             )
             s.add(record)

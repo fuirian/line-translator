@@ -77,5 +77,10 @@ class VocabWord(Base):
     lang: Mapped[str | None] = mapped_column(String(16), nullable=True)
     sentence: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 단어를 고른 링크와 문장. 단어장에서 그 문장으로 돌아갈 때 쓴다. 링크를 지우면 비운다.
+    link_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("links.id", ondelete="SET NULL"), nullable=True
+    )
+    sentence_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
