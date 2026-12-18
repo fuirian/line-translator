@@ -115,14 +115,16 @@ async def find_meaning(
 ) -> Meaning:
     """사전 → 번역 순서로 뜻을 찾는다. 실패해도 예외 없이 빈 뜻을 돌려준다."""
     source = (source_lang or "").lower().split("-")[0] or None
+    word = word.replace("’", "'")  # 굽은 따옴표(Australia’s)는 사전이 모른다
     if dictionary is not None and source:
-        try:
-            senses = await dictionary.lookup(word, source, target_lang)
-        except TranslationError as exc:
-            logger.warning("사전 조회 실패: %s", exc)
-            senses = []
-        if senses:
-            return Meaning(senses=senses, source="dictionary")
+        for candidate in _lookup_forms(word):
+            try:
+                senses = await dictionary.lookup(candidate, source, target_lang)
+            except TranslationError as exc:
+                logger.warning("사전 조회 실패: %s", exc)
+                break
+            if senses:
+                return Meaning(senses=senses, source="dictionary")
     if translator is not None and source != target_lang:
         try:
             [translated] = await translator.translate([word], target_lang, source)
@@ -132,3 +134,11 @@ async def find_meaning(
             if translated.strip() and translated.strip().lower() != word.lower():
                 return Meaning(senses=[Sense(text=translated.strip())], source="translation")
     return Meaning()
+
+
+def _lookup_forms(word: str) -> list[str]:
+    """사전에서 찾아볼 형태: 그대로, 그리고 문장 첫 글자라 대문자가 된 경우 소문자로."""
+    forms = [word]
+    if word[:1].isupper() and word[1:].islower():
+        forms.append(word.lower())
+    return forms

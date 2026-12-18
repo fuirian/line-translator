@@ -242,8 +242,6 @@ SIGNUP_REQUIRED = "가입하면 단어장을 쓸 수 있어요."
 
 class VocabAddRequest(BaseModel):
     word: str = Field(min_length=1, max_length=200)
-    # 번역문에서 이 단어에 해당하는 부분 (단어 정렬로 찾은 것). 사전에 없을 때 뜻으로 쓴다.
-    context_meaning: str | None = Field(default=None, max_length=200)
     link_id: str | None = Field(default=None, max_length=32)
     sentence_index: int | None = None
 
@@ -269,31 +267,35 @@ async def vocab_add(request: Request, body: VocabAddRequest) -> JSONResponse:
     if existing is not None:
         return JSONResponse(_vocab_json(existing, created=False))
 
-    lang = sentence = source_url = None
+    lang = sentence = source_url = link_id = sentence_index = None
     if body.link_id:
         link = await run_in_threadpool(store.get, body.link_id, f"user:{user.id}")
         if link is None:
             return _json_error(404, "링크를 찾을 수 없어요.")
         source_url = link.url
+        link_id = link.id
         if link.content is not None:
             lang = link.content.lang
             sentences = link.content.sentences
             if body.sentence_index is not None and 0 <= body.sentence_index < len(sentences):
                 sentence = sentences[body.sentence_index]
+                sentence_index = body.sentence_index
 
-    context = (body.context_meaning or "").strip()
-    # 문맥 뜻이 있으면 번역 엔진을 다시 부르지 않는다 (비용)
+    # 번역문 속 의역이 아니라 사전 뜻을 저장한다. 사전에 없으면 단어만 따로 번역한다.
     meaning = await find_meaning(
-        word,
-        lang,
-        app.state.target_lang,
-        app.state.dictionary,
-        None if context else app.state.translator,
+        word, lang, app.state.target_lang, app.state.dictionary, app.state.translator
     )
-    meaning_text = meaning.as_text() or context
     try:
         record, created = await run_in_threadpool(
-            vocab.add, user.id, word, meaning_text, lang, sentence, source_url
+            vocab.add,
+            user.id,
+            word,
+            meaning.as_text(),
+            lang,
+            sentence,
+            source_url,
+            link_id,
+            sentence_index,
         )
     except VocabError as exc:
         return _json_error(400, str(exc))

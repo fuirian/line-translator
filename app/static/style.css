@@ -431,3 +431,9 @@ span.original:focus-visible {
 .vocab-edit label { display: flex; flex-direction: column; gap: 4px; }
 
 .pager { display: flex; gap: 16px; justify-content: center; align-items: center; }
+
+.vocab-back { color: var(--accent); font-weight: 600; }
+
+/* 단어장의 "원문에서 보기"로 온 문장 */
+.line { scroll-margin-top: 30vh; }
+.line:target { background: #fff6cc; }

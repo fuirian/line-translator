@@ -124,14 +124,15 @@ async def test_azure_requests_and_parses_alignment():
     assert result == [Translated("여우", "0:2-0:1"), Translated("안녕", None)]
 
 
-def test_vocab_uses_context_meaning_when_not_in_dictionary(fake_translator):
+def test_vocab_ignores_translated_sentence_and_translates_word_alone(fake_translator):
+    """번역문 속 의역 대신, 사전에 없으면 단어만 따로 번역한 뜻을 저장한다."""
     app.state.dictionary = None
     c = TestClient(app)
     signup(c)
     link_id = open_link(c)
     res = c.post(
         "/vocab",
-        json={"word": "fox", "link_id": link_id, "sentence_index": 1, "context_meaning": "여우"},
+        json={"word": "fox", "link_id": link_id, "sentence_index": 1, "context_meaning": "여우가"},
     )
-    assert res.json()["meaning"] == "여우"
-    assert fake_translator.calls[-1:] != [["fox"]]  # 단어 번역을 따로 부르지 않는다
+    assert res.json()["meaning"] == "[ko] fox"
+    assert fake_translator.calls[-1] == ["fox"]
