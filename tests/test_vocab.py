@@ -58,7 +58,7 @@ def test_guest_cannot_add_word(fresh_db):
 
 
 def test_guest_vocab_page_shows_signup_prompt():
-    res = TestClient(app).get("/vocab")
+    res = TestClient(app).get("/me/vocab")
     assert res.status_code == 200
     assert "가입하면 단어장을 쓸 수 있어요" in res.text
 
@@ -73,11 +73,11 @@ def test_users_only_see_their_own_words():
     a = member("a@example.com")
     a.post("/vocab", json={"word": "fox"})
     b = member("b@example.com")
-    assert "fox" not in b.get("/vocab").text
+    assert "fox" not in b.get("/me/vocab").text
     word_id = a.post("/vocab", json={"word": "fox"}).json()["id"]
     assert b.post(f"/vocab/{word_id}/delete").status_code == 404
     assert b.post(f"/vocab/{word_id}/edit", data={"meaning": "x"}).status_code == 404
-    assert "fox" in a.get("/vocab").text
+    assert "fox" in a.get("/me/vocab").text
 
 
 def test_cannot_attach_someone_elses_link():
@@ -152,11 +152,11 @@ def test_list_search_edit_delete():
     fox = c.post("/vocab", json={"word": "fox"}).json()["id"]
     c.post("/vocab", json={"word": "dog"})
 
-    page = c.get("/vocab").text
+    page = c.get("/me/vocab").text
     assert "fox" in page and "dog" in page
     assert "단어 2개" in page
 
-    found = c.get("/vocab", params={"q": "여우"}).text  # 뜻으로도 찾는다
+    found = c.get("/me/vocab", params={"q": "여우"}).text  # 뜻으로도 찾는다
     assert "단어 2개" not in found and "검색 결과" in found
 
     res = c.post(
@@ -165,17 +165,17 @@ def test_list_search_edit_delete():
         follow_redirects=False,
     )
     assert res.status_code == 303
-    page = c.get("/vocab", params={"q": "소설"}).text
+    page = c.get("/me/vocab", params={"q": "소설"}).text
     assert "여우, 교활한 사람" in page and "소설 1장" in page
 
     assert c.post(f"/vocab/{fox}/delete", follow_redirects=False).status_code == 303
-    assert "단어 1개" in c.get("/vocab").text
+    assert "단어 1개" in c.get("/me/vocab").text
 
 
 def test_search_escapes_like_wildcards():
     c = member()
     c.post("/vocab", json={"word": "fox"})
-    assert "단어 0개" in c.get("/vocab", params={"q": "%"}).text
+    assert "단어 0개" in c.get("/me/vocab", params={"q": "%"}).text
 
 
 def test_pagination():
@@ -187,8 +187,8 @@ def test_pagination():
     try:
         for w in ["one", "two", "three"]:
             c.post("/vocab", json={"word": w})
-        first = c.get("/vocab").text
-        second = c.get("/vocab", params={"page": 2}).text
+        first = c.get("/me/vocab").text
+        second = c.get("/me/vocab", params={"page": 2}).text
     finally:
         vocab_module.PAGE_SIZE = original
     assert "1 / 2" in first and "three" in first and "one" not in first
@@ -201,7 +201,7 @@ def test_reader_page_has_vocab_hooks():
     page = c.get(f"/links/{link_id}").text
     assert 'data-logged-in="true"' in page
     assert "vocab.js" in page
-    assert 'href="http://testserver/vocab"' in page  # 상단 메뉴
+    assert 'href="http://testserver/me"' in page  # 상단 메뉴 (마이페이지)
 
 
 def test_guest_reader_page_marks_not_logged_in():
@@ -264,7 +264,7 @@ def test_vocab_page_links_back_to_sentence():
     c = member()
     link_id = open_link(c)
     c.post("/vocab", json={"word": "fox", "link_id": link_id, "sentence_index": 1})
-    page = c.get("/vocab").text
+    page = c.get("/me/vocab").text
     assert f'href="http://testserver/links/{link_id}#s2"' in page
     assert "원문에서 보기" in page
 
@@ -272,7 +272,7 @@ def test_vocab_page_links_back_to_sentence():
 def test_word_without_link_has_no_back_button():
     c = member()
     c.post("/vocab", json={"word": "fox"})
-    assert "원문에서 보기" not in c.get("/vocab").text
+    assert "원문에서 보기" not in c.get("/me/vocab").text
 
 
 async def test_find_meaning_normalizes_curly_apostrophe(fake_translator):

@@ -466,3 +466,24 @@ span.original:focus-visible {
 
 .saved-text { font-size: 1.05rem; margin: 0; }
 .saved-translation { color: var(--accent); }
+
+/* --- 마이페이지 탭 --- */
+
+.my-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.my-tabs a {
+  padding: 10px 16px;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.my-tabs a:hover { color: var(--text); }
+.my-tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }

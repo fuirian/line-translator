@@ -315,13 +315,39 @@ def _vocab_json(record, created: bool) -> dict:
     return {"id": record.id, "word": record.word, "meaning": record.meaning, "created": created}
 
 
-@app.get("/vocab", response_class=HTMLResponse, name="vocab_page")
+# --- 마이페이지: 단어장·저장 문장 탭 ---
+
+
+@app.get("/me", name="my_page")
+def my_page(request: Request):
+    return RedirectResponse(request.url_for("vocab_page"), status_code=303)
+
+
+@app.get("/vocab")
+def old_vocab_page(request: Request):
+    """예전 주소. 마이페이지 단어장 탭으로 보낸다."""
+    url = request.url_for("vocab_page").include_query_params(**request.query_params)
+    return RedirectResponse(url, status_code=301)
+
+
+@app.get("/sentences")
+def old_sentences_page(request: Request):
+    """예전 주소. 마이페이지 저장 문장 탭으로 보낸다."""
+    url = request.url_for("sentences_page").include_query_params(**request.query_params)
+    return RedirectResponse(url, status_code=301)
+
+
+@app.get("/me/vocab", response_class=HTMLResponse, name="vocab_page")
 def vocab_page(request: Request, q: str = "", page: int = 1):
     user = request.state.user
     if user is None:
-        return templates.TemplateResponse(request, "vocab.html", {"page": None, "q": ""})
+        return templates.TemplateResponse(
+            request, "vocab.html", {"page": None, "q": "", "tab": "vocab"}
+        )
     result = vocab.list(user.id, q[:100], page)
-    return templates.TemplateResponse(request, "vocab.html", {"page": result, "q": q[:100]})
+    return templates.TemplateResponse(
+        request, "vocab.html", {"page": result, "q": q[:100], "tab": "vocab"}
+    )
 
 
 @app.post("/vocab/{word_id}/edit", name="vocab_edit")
@@ -426,13 +452,17 @@ def _sentence_json(record, created: bool) -> dict:
     }
 
 
-@app.get("/sentences", response_class=HTMLResponse, name="sentences_page")
+@app.get("/me/sentences", response_class=HTMLResponse, name="sentences_page")
 def sentences_page(request: Request, q: str = "", page: int = 1):
     user = request.state.user
     if user is None:
-        return templates.TemplateResponse(request, "sentences.html", {"page": None, "q": ""})
+        return templates.TemplateResponse(
+            request, "sentences.html", {"page": None, "q": "", "tab": "sentences"}
+        )
     result = saved_sentences.list(user.id, q[:100], page)
-    return templates.TemplateResponse(request, "sentences.html", {"page": result, "q": q[:100]})
+    return templates.TemplateResponse(
+        request, "sentences.html", {"page": result, "q": q[:100], "tab": "sentences"}
+    )
 
 
 @app.post("/sentences/{sentence_id}/edit", name="sentence_edit")
