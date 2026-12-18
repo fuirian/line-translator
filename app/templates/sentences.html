@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}저장 문장 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="vocab">
+  <h1>저장 문장</h1>
+  {% if page is none %}
+  <div class="card notice">
+    <p>가입하면 문장을 저장할 수 있어요.</p>
+    <p class="muted">번역 화면에서 문장 옆 ☆를 누르면 원문과 번역이 함께 저장돼요.</p>
+    <a href="{{ url_for('signup') }}">회원가입</a> · <a href="{{ url_for('login') }}">로그인</a>
+  </div>
+  {% else %}
+  <form class="vocab-search" method="get" action="{{ url_for('sentences_page') }}">
+    <input type="search" name="q" value="{{ q }}" placeholder="원문, 번역, 메모 검색" aria-label="저장 문장 검색">
+    <button type="submit">검색</button>
+  </form>
+  <p class="muted">{% if q %}"{{ q }}" 검색 결과 {% endif %}문장 {{ page.total }}개</p>
+
+  {% if not page.items %}
+  <div class="card notice">
+    {% if q %}
+    <p>찾는 문장이 없어요.</p>
+    {% else %}
+    <p>아직 저장한 문장이 없어요.</p>
+    <p class="muted">번역 화면에서 문장 옆 ☆를 눌러 보세요.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <ul class="vocab-list">
+    {% for item in page.items %}
+    <li class="vocab-item card">
+      <p class="saved-text"{% if item.lang %} lang="{{ item.lang }}"{% endif %}>{{ item.text }}</p>
+      {% if item.translation %}<p class="saved-translation">{{ item.translation }}</p>{% endif %}
+      {% if item.note %}<p class="vocab-note">{{ item.note }}</p>{% endif %}
+      <div class="vocab-actions">
+        {% if item.link_id %}
+        <a class="vocab-back" href="{{ url_for('link_detail', link_id=item.link_id) }}{% if item.sentence_index is not none %}#s{{ item.sentence_index + 1 }}{% endif %}">원문에서 보기</a>
+        {% endif %}
+        {% if item.source_url %}
+        <a class="secondary" href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer nofollow">출처</a>
+        {% endif %}
+        <details>
+          <summary>메모</summary>
+          <form method="post" action="{{ url_for('sentence_edit', sentence_id=item.id) }}" class="vocab-edit">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input type="hidden" name="page" value="{{ page.page }}">
+            <label>메모 <textarea name="note" rows="2" maxlength="2000">{{ item.note }}</textarea></label>
+            <button type="submit">저장</button>
+          </form>
+        </details>
+        <form method="post" action="{{ url_for('sentence_delete', sentence_id=item.id) }}">
+          <input type="hidden" name="q" value="{{ q }}">
+          <input type="hidden" name="page" value="{{ page.page }}">
+          <button type="submit" class="link-button">삭제</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+
+  {% if page.pages > 1 %}
+  <nav class="pager" aria-label="페이지">
+    {% if page.page > 1 %}
+    <a href="{{ url_for('sentences_page').include_query_params(q=q, page=page.page - 1) }}">이전</a>
+    {% endif %}
+    <span class="muted">{{ page.page }} / {{ page.pages }}</span>
+    {% if page.page < page.pages %}
+    <a href="{{ url_for('sentences_page').include_query_params(q=q, page=page.page + 1) }}">다음</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

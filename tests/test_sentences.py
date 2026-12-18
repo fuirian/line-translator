@@ -1,0 +1,126 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.models import SavedSentence
+from app.translation.base import TranslationError
+from tests.test_auth import signup
+
+FOX = "The quick brown fox jumps over the lazy dog."
+
+
+def member(email="me@example.com"):
+    c = TestClient(app)
+    signup(c, email=email)
+    return c
+
+
+def open_link(client):
+    res = client.post("/links", data={"url": "https://example.com/a"}, follow_redirects=False)
+    link_id = res.headers["location"].rsplit("/", 1)[-1]
+    client.get(f"/links/{link_id}")
+    return link_id
+
+
+def test_guest_cannot_save(fresh_db):
+    c = TestClient(app)
+    link_id = open_link(c)
+    res = c.post("/sentences", json={"link_id": link_id, "sentence_index": 1})
+    assert res.status_code == 401
+    assert "가입" in res.json()["detail"]
+    with fresh_db.session() as s:
+        assert s.query(SavedSentence).count() == 0
+
+
+def test_guest_page_shows_signup_prompt():
+    assert "가입하면 문장을 저장할 수 있어요" in TestClient(app).get("/sentences").text
+
+
+def test_save_sentence_translates_and_stores(fresh_db, fake_translator):
+    c = member()
+    link_id = open_link(c)
+    res = c.post("/sentences", json={"link_id": link_id, "sentence_index": 1})
+    assert res.status_code == 201
+    assert res.json()["text"] == FOX
+    assert res.json()["translation"] == f"[ko] {FOX}"
+    assert fake_translator.calls == [[FOX]]
+    with fresh_db.session() as s:
+        row = s.query(SavedSentence).one()
+    assert row.source_url == "https://example.com/a"
+    assert row.lang == "en"
+    assert row.sentence_index == 1
+
+
+def test_uses_existing_translation_and_saves_once(fake_translator):
+    c = member()
+    link_id = open_link(c)
+    c.post(f"/links/{link_id}/translations", json={"indices": [1]})
+    first = c.post("/sentences", json={"link_id": link_id, "sentence_index": 1})
+    again = c.post("/sentences", json={"link_id": link_id, "sentence_index": 1})
+    assert first.status_code == 201 and again.status_code == 200
+    assert again.json()["created"] is False
+    assert len(fake_translator.calls) == 1  # 저장할 때 다시 번역하지 않는다
+
+
+def test_saves_original_even_if_translation_fails(fake_translator):
+    async def broken(*args, **kwargs):
+        raise TranslationError("boom")
+
+    fake_translator.translate = broken
+    c = member()
+    link_id = open_link(c)
+    res = c.post("/sentences", json={"link_id": link_id, "sentence_index": 1})
+    assert res.status_code == 201
+    assert res.json()["translation"] == ""
+
+
+def test_rejects_bad_index_and_other_users_link():
+    a = member("a@example.com")
+    link_id = open_link(a)
+    assert a.post("/sentences", json={"link_id": link_id, "sentence_index": 99}).status_code == 400
+    b = member("b@example.com")
+    assert b.post("/sentences", json={"link_id": link_id, "sentence_index": 1}).status_code == 404
+
+
+def test_reader_marks_saved_sentences():
+    c = member()
+    link_id = open_link(c)
+    page = c.get(f"/links/{link_id}").text
+    assert page.count('aria-pressed="false"') >= 2 and "sentences.js" in page
+    c.post("/sentences", json={"link_id": link_id, "sentence_index": 1})
+    page = c.get(f"/links/{link_id}").text
+    assert 'class="line-save saved" aria-pressed="true"' in page
+
+
+def test_list_search_note_delete_and_back_link():
+    c = member()
+    link_id = open_link(c)
+    first = c.post("/sentences", json={"link_id": link_id, "sentence_index": 1}).json()["id"]
+    c.post("/sentences", json={"link_id": link_id, "sentence_index": 3})
+
+    page = c.get("/sentences").text
+    assert "문장 2개" in page
+    assert f'href="http://testserver/links/{link_id}#s2"' in page
+
+    assert "문장 1개" in c.get("/sentences", params={"q": "lazy dog"}).text
+    assert "문장 1개" in c.get("/sentences", params={"q": "[ko] the quick"}).text  # 번역으로도
+
+    c.post(f"/sentences/{first}/edit", data={"note": "좋은 표현"})
+    assert "좋은 표현" in c.get("/sentences", params={"q": "좋은"}).text
+
+    assert c.post(f"/sentences/{first}/delete", follow_redirects=False).status_code == 303
+    assert "문장 1개" in c.get("/sentences").text
+
+
+def test_users_cannot_touch_others_sentences():
+    a = member("a@example.com")
+    link_id = open_link(a)
+    sid = a.post("/sentences", json={"link_id": link_id, "sentence_index": 1}).json()["id"]
+    b = member("b@example.com")
+    assert "lazy dog" not in b.get("/sentences").text
+    assert b.post(f"/sentences/{sid}/delete").status_code == 404
+    assert b.post(f"/sentences/{sid}/edit", data={"note": "x"}).status_code == 404
+
+
+def test_nav_has_saved_sentences_link():
+    c = member()
+    assert 'href="http://testserver/sentences"' in c.get("/").text

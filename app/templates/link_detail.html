@@ -28,7 +28,7 @@
   </div>
   {% else %}
   <div class="toolbar">
-    <p class="muted">문장을 누르면 번역이 보여요. 단어를 드래그하면 번역에서 같은 뜻 부분을 표시하고 단어장에 저장할 수 있어요.</p>
+    <p class="muted">문장을 누르면 번역이 보여요. 단어를 드래그하면 번역에서 같은 뜻 부분을 표시하고 단어장에 저장할 수 있어요. ☆를 누르면 문장을 저장해요.</p>
     <button type="button" class="toggle-all" data-toggle-all aria-pressed="false">전체 번역 보기</button>
   </div>
   <p class="error" role="alert" data-translate-error hidden></p>
@@ -39,6 +39,8 @@
        {% if translations_enabled %}data-align-url="{{ url_for('align_sentence', link_id=link.id) }}"{% endif %}
        data-vocab-url="{{ url_for('vocab_add') }}"
        data-vocab-page="{{ url_for('vocab_page') }}"
+       data-sentence-url="{{ url_for('sentence_save') }}"
+       data-sentences-page="{{ url_for('sentences_page') }}"
        data-link-id="{{ link.id }}"
        data-logged-in="{{ 'true' if logged_in else 'false' }}"
        data-signup-url="{{ url_for('signup') }}"
@@ -56,6 +58,8 @@
         <p class="original">{{ original }}</p>
         {% endif %}
       </div>
+      {% set is_saved = i in saved %}
+      <button type="button" class="line-save{% if is_saved %} saved{% endif %}" aria-pressed="{{ 'true' if is_saved else 'false' }}" aria-label="{{ i + 1 }}번 문장 저장" title="문장 저장">{{ "★" if is_saved else "☆" }}</button>
     </div>
     {% endfor %}
   </section>
@@ -72,5 +76,6 @@
 {% endif %}
 {% if content %}
 <script src="{{ asset_url(request, 'vocab.js') }}" defer></script>
+<script src="{{ asset_url(request, 'sentences.js') }}" defer></script>
 {% endif %}
 {% endblock %}

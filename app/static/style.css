@@ -437,3 +437,32 @@ span.original:focus-visible {
 /* 단어장의 "원문에서 보기"로 온 문장 */
 .line { scroll-margin-top: 30vh; }
 .line:target { background: #fff6cc; }
+
+/* --- 문장 저장 --- */
+
+.line-save {
+  flex: none;
+  align-self: flex-start;
+  width: 2em;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1.6;
+  color: var(--muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  opacity: 0.35;
+}
+
+.line:hover .line-save,
+.line-save:focus-visible,
+.line-save.saved { opacity: 1; }
+.line-save.saved { color: #e0a400; }
+.line-save:hover { color: #e0a400; }
+
+@media (hover: none) {
+  .line-save { opacity: 0.7; }
+}
+
+.saved-text { font-size: 1.05rem; margin: 0; }
+.saved-translation { color: var(--accent); }

@@ -84,3 +84,24 @@ class VocabWord(Base):
     sentence_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class SavedSentence(Base):
+    """회원이 저장한 문장. 원문과 저장할 때의 번역을 함께 둔다. 같은 문장은 한 번만."""
+
+    __tablename__ = "saved_sentences"
+    __table_args__ = (UniqueConstraint("user_id", "link_id", "sentence_index"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # 문장을 고른 링크. 링크를 지우면 비우고, 문장은 남긴다.
+    link_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("links.id", ondelete="SET NULL"), nullable=True
+    )
+    sentence_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text: Mapped[str] = mapped_column(Text)
+    translation: Mapped[str] = mapped_column(Text, default="")
+    lang: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
