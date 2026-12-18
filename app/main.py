@@ -17,6 +17,7 @@ from app.db import Database
 from app.dictionary import AzureDictionary, find_meaning
 from app.extract import ExtractionError, extract_article
 from app.fetcher import FetchError, fetch_html
+from app.saved import SavedError, SavedSentenceStore
 from app.sentences import split_paragraphs
 from app.store import Content, Link, LinkStore
 from app.translation import TranslationError, build_translator, translate_detailed
@@ -76,6 +77,7 @@ app.state.db = Database(settings.database_url)
 app.state.db.migrate()
 store = LinkStore(lambda: app.state.db)
 vocab = VocabStore(lambda: app.state.db)
+saved_sentences = SavedSentenceStore(lambda: app.state.db)
 
 
 def _cookie_options(request: Request) -> dict:
@@ -150,6 +152,12 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
     alignments = (
         await run_in_threadpool(store.alignments, link.id, target_lang) if link.content else {}
     )
+    user = request.state.user
+    saved = (
+        await run_in_threadpool(saved_sentences.saved_indices, user.id, link.id)
+        if user and link.content
+        else set()
+    )
     return templates.TemplateResponse(
         request,
         "link_detail.html",
@@ -161,6 +169,7 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             "translations_enabled": app.state.translator is not None,
             "target_lang": target_lang,
             "logged_in": request.state.user is not None,
+            "saved": saved,
         },
     )
 
@@ -344,6 +353,116 @@ def vocab_delete(request: Request, word_id: int, q: str = Form(""), page: int = 
 
 def _back_to_vocab(request: Request, q: str, page: int) -> RedirectResponse:
     url = request.url_for("vocab_page").include_query_params(q=q, page=page)
+    return RedirectResponse(url, status_code=303)
+
+
+# --- 문장 저장 (회원 전용) ---
+
+SIGNUP_REQUIRED_SENTENCES = "가입하면 문장을 저장할 수 있어요."
+
+
+class SentenceSaveRequest(BaseModel):
+    link_id: str = Field(min_length=1, max_length=32)
+    sentence_index: int
+
+
+@app.post("/sentences", name="sentence_save")
+async def sentence_save(request: Request, body: SentenceSaveRequest) -> JSONResponse:
+    """번역 화면의 문장을 저장한다. 원문·번역·출처는 본인 링크에서 서버가 꺼낸다.
+
+    아직 번역하지 않은 문장이면 그 문장만 번역해서 함께 저장한다.
+    """
+    user = request.state.user
+    if user is None:
+        return JSONResponse(
+            {"detail": SIGNUP_REQUIRED_SENTENCES, "signup_url": str(request.url_for("signup"))},
+            status_code=401,
+        )
+    link = await run_in_threadpool(store.get, body.link_id, f"user:{user.id}")
+    if link is None or link.content is None:
+        return _json_error(404, "링크를 찾을 수 없어요.")
+    sentences = link.content.sentences
+    if not 0 <= body.sentence_index < len(sentences):
+        return _json_error(400, "잘못된 문장 번호예요.")
+
+    existing = await run_in_threadpool(saved_sentences.find, user.id, link.id, body.sentence_index)
+    if existing is not None:
+        return JSONResponse(_sentence_json(existing, created=False))
+
+    translation = ""
+    translator = app.state.translator
+    if translator is not None:
+        try:
+            result, _ = await translate_content(
+                link, translator, app.state.target_lang, [body.sentence_index]
+            )
+            translation = result[body.sentence_index]
+        except TranslationError:
+            translation = ""  # 번역이 안 돼도 원문은 저장한다
+    try:
+        record, created = await run_in_threadpool(
+            saved_sentences.add,
+            user.id,
+            link.id,
+            body.sentence_index,
+            sentences[body.sentence_index],
+            translation,
+            link.content.lang,
+            link.url,
+        )
+    except SavedError as exc:
+        return _json_error(400, str(exc))
+    return JSONResponse(
+        _sentence_json(record, created=created), status_code=201 if created else 200
+    )
+
+
+def _sentence_json(record, created: bool) -> dict:
+    return {
+        "id": record.id,
+        "text": record.text,
+        "translation": record.translation,
+        "created": created,
+    }
+
+
+@app.get("/sentences", response_class=HTMLResponse, name="sentences_page")
+def sentences_page(request: Request, q: str = "", page: int = 1):
+    user = request.state.user
+    if user is None:
+        return templates.TemplateResponse(request, "sentences.html", {"page": None, "q": ""})
+    result = saved_sentences.list(user.id, q[:100], page)
+    return templates.TemplateResponse(request, "sentences.html", {"page": result, "q": q[:100]})
+
+
+@app.post("/sentences/{sentence_id}/edit", name="sentence_edit")
+def sentence_edit(
+    request: Request,
+    sentence_id: int,
+    note: str = Form(""),
+    q: str = Form(""),
+    page: int = Form(1),
+):
+    user = request.state.user
+    if user is None:
+        return RedirectResponse(request.url_for("login"), status_code=303)
+    if not saved_sentences.update_note(user.id, sentence_id, note):
+        raise HTTPException(status_code=404, detail="문장을 찾을 수 없어요.")
+    return _back_to(request, "sentences_page", q, page)
+
+
+@app.post("/sentences/{sentence_id}/delete", name="sentence_delete")
+def sentence_delete(request: Request, sentence_id: int, q: str = Form(""), page: int = Form(1)):
+    user = request.state.user
+    if user is None:
+        return RedirectResponse(request.url_for("login"), status_code=303)
+    if not saved_sentences.delete(user.id, sentence_id):
+        raise HTTPException(status_code=404, detail="문장을 찾을 수 없어요.")
+    return _back_to(request, "sentences_page", q, page)
+
+
+def _back_to(request: Request, page_name: str, q: str, page: int) -> RedirectResponse:
+    url = request.url_for(page_name).include_query_params(q=q, page=page)
     return RedirectResponse(url, status_code=303)
 
 
