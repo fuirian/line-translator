@@ -315,6 +315,22 @@ def _vocab_json(record, created: bool) -> dict:
     return {"id": record.id, "word": record.word, "meaning": record.meaning, "created": created}
 
 
+# --- 마이페이지 (계정 정보) ---
+
+
+@app.get("/me", response_class=HTMLResponse, name="my_page")
+def my_page(request: Request):
+    user = request.state.user
+    if user is None:
+        return RedirectResponse(request.url_for("login"), status_code=303)
+    context = {
+        "user": user,
+        "word_count": vocab.count(user.id),
+        "sentence_count": saved_sentences.count(user.id),
+    }
+    return templates.TemplateResponse(request, "my_page.html", context)
+
+
 @app.get("/vocab", response_class=HTMLResponse, name="vocab_page")
 def vocab_page(request: Request, q: str = "", page: int = 1):
     user = request.state.user

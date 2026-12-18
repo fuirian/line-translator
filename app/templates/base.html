@@ -9,10 +9,17 @@
 <body>
   <header class="site-header">
     <a class="logo" href="{{ url_for('index') }}">한 줄 번역기</a>
+    {% if request.state.user %}
+    {% set path = request.url.path %}
+    <nav class="main-menu" aria-label="메뉴">
+      {% for name, label in [('vocab_page', '단어장'), ('sentences_page', '저장 문장'), ('my_page', '마이페이지')] %}
+      {% set href = url_for(name) %}
+      <a href="{{ href }}"{% if path == href.path %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
     <nav class="account">
       {% if request.state.user %}
-      <a href="{{ url_for('vocab_page') }}">단어장</a>
-      <a href="{{ url_for('sentences_page') }}">저장 문장</a>
       <span class="account-email">{{ request.state.user.email }}</span>
       <form method="post" action="{{ url_for('logout') }}">
         <button type="submit" class="link-button">로그아웃</button>

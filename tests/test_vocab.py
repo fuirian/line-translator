@@ -201,7 +201,7 @@ def test_reader_page_has_vocab_hooks():
     page = c.get(f"/links/{link_id}").text
     assert 'data-logged-in="true"' in page
     assert "vocab.js" in page
-    assert 'href="http://testserver/vocab"' in page  # 상단 메뉴
+    assert 'href="http://testserver/vocab"' in page  # 상단 메뉴바
 
 
 def test_guest_reader_page_marks_not_logged_in():
