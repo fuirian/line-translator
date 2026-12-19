@@ -165,3 +165,39 @@ async def test_fetch_reports_http_error():
     async with _client(lambda r: httpx.Response(404)) as c:
         with pytest.raises(FetchError, match="404"):
             await fetch_html("https://example.com/missing", client=c, resolver=public_resolver)
+
+
+# --- 원문 언어 ---
+
+JA_TEXT = "まずは落ち着こう。中途半端にフリーズした身体の状態を、ひとまず正座へと持っていく。" * 3
+
+
+def test_body_text_beats_viewer_html_lang():
+    # 픽시브는 html lang이 보는 사람 화면 언어(ko)라서 본문 글자를 믿어야 한다
+    html = f"<html lang='ko'><head><title>小説</title></head><body><p>{JA_TEXT}</p></body></html>"
+    assert extract_article(html).lang == "ja"
+
+
+def test_korean_with_a_little_kana_stays_korean():
+    from app.extract import guess_lang
+
+    text = "오늘은 날씨가 좋다. 친구가 「ありがとう」라고 말했다. 우리는 집에 갔다."
+    assert guess_lang(text) == "ko"
+
+
+def test_latin_text_keeps_html_lang():
+    from app.extract import pick_lang
+
+    assert pick_lang("fr", "Bonjour tout le monde") == "fr"
+
+
+def test_detail_page_fixes_wrongly_saved_lang(fake_translator):
+    from app.main import store
+    from app.store import Content
+
+    link_id = _register().rsplit("/", 1)[-1]
+    store.save_content(link_id, Content(title="T", lang="ko", paragraphs=[[JA_TEXT]]))
+    res = client.get(f"/links/{link_id}")
+    assert "원문 ja" in res.text
+    client.post(f"/links/{link_id}/translations", json={"indices": [0]}).json()
+    assert fake_translator.calls == [[JA_TEXT]]
