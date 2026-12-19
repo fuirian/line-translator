@@ -100,6 +100,12 @@ def owner_of(request: Request) -> str | None:
     return request.cookies.get(VISITOR_COOKIE)
 
 
+@app.get("/healthz", include_in_schema=False)
+def healthz() -> dict:
+    """배포 서비스(Render)의 상태 확인용. DB를 건드리지 않아서 Neon을 깨우지 않는다."""
+    return {"status": "ok"}
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "index.html", {"url": "", "error": None})

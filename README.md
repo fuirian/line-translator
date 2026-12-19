@@ -35,7 +35,7 @@
 - 번역: Azure Translator, DeepL, Google Cloud Translation (나중에 유료 회원용 LLM 번역 추가 예정)
 - 테스트: pytest
 
-결제, LLM 제공자, 배포는 아직 정하지 않았어요. 자세한 상태는 [CLAUDE.md](CLAUDE.md)에 있어요.
+배포는 Render(서버) + Neon(DB) 무료 플랜이에요. 결제, LLM 제공자는 아직 정하지 않았어요. 자세한 상태는 [CLAUDE.md](CLAUDE.md)에 있어요.
 
 ## 로컬에서 실행하기 (Windows PowerShell)
 
@@ -84,3 +84,15 @@ docker run --rm -p 8000:8000 --env-file .env line-translator
 - 브랜치를 만들어 작업하고 PR을 열어주세요. PR은 [템플릿](.github/pull_request_template.md)을 채워주세요.
 - 커밋 메시지는 [Conventional Commits](https://www.conventionalcommits.org/) 형식을 따릅니다. (예: `feat: 링크 본문 추출 추가`)
 - API 키 등 비밀값은 커밋하지 말고 `.env`에 두세요.
+
+## 배포 (Render + Neon, 무료)
+
+1. [Neon](https://neon.tech)에서 프로젝트를 만들어요. 지역은 **AWS Asia Pacific (Singapore)**. 대시보드의 **Connect**에서 "Connection pooling"을 끈 주소(`postgresql://...?sslmode=require`)를 복사해요.
+2. [Render](https://render.com)에서 **New → Blueprint** → 이 저장소를 골라요. `render.yaml`대로 서비스가 만들어지고, 비밀값 입력 칸이 나와요.
+   - `DATABASE_URL`: 1번에서 복사한 Neon 주소
+   - `AZURE_TRANSLATOR_KEY`, `AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`: `.env`와 같은 값 (없는 건 비워 둬요)
+3. 배포가 끝나면 `https://line-translator-xxxx.onrender.com` 주소가 나와요. 앱이 켜질 때 DB 테이블을 자동으로 만들어요.
+4. 그다음부터는 main에 머지하고 CI가 통과하면 자동으로 다시 배포돼요.
+
+- 무료 플랜이라 15분 동안 접속이 없으면 서버가 잠들고, 다음 첫 접속이 30초~1분 정도 걸려요.
+- 상태 확인 주소는 `/healthz`예요 (DB를 건드리지 않아요).
