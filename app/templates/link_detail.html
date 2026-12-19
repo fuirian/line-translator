@@ -7,7 +7,9 @@
   <header class="reader-header">
     <p class="eyebrow">원문</p>
     <h1>{{ content.title if content and content.title else "제목 없음" }}</h1>
+    {% if link.url %}
     <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.url }}</a>
+    {% endif %}
     {% if content %}
     <p class="meta">문장 {{ content.sentence_count }}개{% if content.lang %} · 원문 {{ content.lang }}{% endif %}{% if translations_enabled %} → {{ target_lang }}{% endif %}</p>
     {% endif %}
@@ -17,6 +19,7 @@
   <div class="card notice" role="alert">
     <p>{{ error }}</p>
     <p class="muted">링크가 기사나 글 페이지인지 확인해 주세요. 로그인이 필요한 페이지는 가져올 수 없어요.</p>
+    <p class="muted">사이트가 막고 있다면, 그 페이지를 브라우저로 열고 <a href="{{ url_for('bookmarklet') }}">북마클릿</a>을 누르거나 <a href="{{ url_for('index') }}">글을 붙여넣어</a> 읽을 수 있어요.</p>
     <a class="secondary" href="{{ url_for('link_detail', link_id=link.id) }}">다시 시도</a>
     · <a class="secondary" href="{{ url_for('index') }}">다른 링크 등록하기</a>
   </div>

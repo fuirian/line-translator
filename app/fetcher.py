@@ -23,6 +23,8 @@ MAX_BYTES = 5 * 1024 * 1024
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 USER_AGENT = "line-translator/0.1 (+https://github.com/fuirian/line-translator)"
 HTML_TYPES = ("text/html", "application/xhtml+xml")
+# 사이트가 봇·데이터센터 접속을 막을 때 주로 주는 응답
+BLOCKED_STATUSES = (401, 403, 429, 503)
 
 Resolver = Callable[[str], Awaitable[list[str]]]
 
@@ -88,6 +90,10 @@ async def _fetch(url: str, client: httpx.AsyncClient, resolver: Resolver) -> Fet
                         raise FetchError("페이지를 가져오지 못했어요.")
                     current = urljoin(current, location)
                     continue
+                if res.status_code in BLOCKED_STATUSES:
+                    raise FetchError(
+                        f"이 사이트가 우리 서버의 접속을 막고 있어요. (HTTP {res.status_code})"
+                    )
                 if res.status_code >= 400:
                     raise FetchError(f"페이지를 가져오지 못했어요. (HTTP {res.status_code})")
 
