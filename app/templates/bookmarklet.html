@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}북마클릿 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="bookmarklet-page">
+  <h1>북마클릿으로 읽던 페이지 보내기</h1>
+  <p class="lead">AO3처럼 우리 서버가 들어갈 수 없는 사이트도, 내 브라우저에서 열어 둔 페이지를 그대로 보내서 한 줄씩 읽을 수 있어요.</p>
+
+  <div class="card">
+    <h2>컴퓨터</h2>
+    <ol>
+      <li>즐겨찾기 바가 안 보이면 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (Mac은 <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>)로 켜요.</li>
+      <li>아래 버튼을 즐겨찾기 바로 <strong>끌어다 놓아요</strong>.
+        <p><a class="bookmarklet-button" href="{{ code }}">한 줄 번역</a></p>
+      </li>
+      <li>읽고 싶은 페이지를 열고 즐겨찾기 바의 <strong>한 줄 번역</strong>을 누르면 여기로 넘어와요.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>휴대폰</h2>
+    <ol>
+      <li>아무 페이지나 즐겨찾기에 추가하고, 이름은 <strong>한 줄 번역</strong>으로 바꿔요.</li>
+      <li>그 즐겨찾기를 편집해서 주소(URL)를 아래 코드로 바꿔요.
+        <textarea class="bookmarklet-code" readonly rows="4" aria-label="북마클릿 코드">{{ code }}</textarea>
+        <button type="button" class="link-button" data-copy-code>코드 복사</button>
+      </li>
+      <li>읽고 싶은 페이지에서 주소창에 <strong>한 줄 번역</strong>을 입력하고, 즐겨찾기에서 나온 항목을 눌러요. (Chrome 기준)</li>
+    </ol>
+  </div>
+
+  <p class="muted">AO3에서 여러 챕터를 한 번에 읽으려면 작품 위쪽 <strong>Entire Work</strong>를 누른 다음 보내세요. 보낸 글은 링크처럼 나만 볼 수 있어요.</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelector("[data-copy-code]").addEventListener("click", async (event) => {
+    const code = document.querySelector(".bookmarklet-code");
+    code.select();
+    try {
+      await navigator.clipboard.writeText(code.value);
+      event.target.textContent = "복사했어요";
+    } catch {
+      event.target.textContent = "코드를 길게 눌러 복사해 주세요";
+    }
+  });
+</script>
+{% endblock %}

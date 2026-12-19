@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -10,12 +12,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import auth
 from app.config import get_settings
 from app.db import Database
 from app.dictionary import AzureDictionary, find_meaning
-from app.extract import ExtractionError, extract_article
+from app.extract import ExtractionError, extract_article, guess_lang
 from app.fetcher import FetchError, fetch_html
 from app.saved import SavedError, SavedSentenceStore
 from app.sentences import split_paragraphs
@@ -29,6 +32,12 @@ BASE_DIR = Path(__file__).resolve().parent
 VISITOR_COOKIE = "lt_visitor"
 VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 MAX_SENTENCES_PER_REQUEST = 200
+# 북마클릿으로 보낸 페이지 HTML 최대 크기, 붙여넣기 글 최대 길이
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+MAX_PASTE_CHARS = 200_000
+# 북마클릿으로 보낸 글은 이 주인으로 잠깐 두었다가, 쿠키가 붙는 다음 요청에서 진짜 주인에게 옮긴다.
+IMPORT_OWNER_PREFIX = "import:"
+IMPORT_CLAIM_TTL = timedelta(hours=1)
 
 app = FastAPI(title="한 줄 번역기")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -106,9 +115,34 @@ def healthz() -> dict:
     return {"status": "ok"}
 
 
+def _index(request: Request, status_code: int = 200, **values) -> HTMLResponse:
+    context = {"url": "", "error": None, "title": "", "text": "", "text_error": None}
+    context.update(values)
+    return templates.TemplateResponse(request, "index.html", context, status_code=status_code)
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "index.html", {"url": "", "error": None})
+    return _index(request)
+
+
+def _new_link_owner(request: Request) -> tuple[str, str | None]:
+    """새 링크의 주인과, 응답에 심을 방문자 쿠키 값(비회원일 때만)."""
+    user = request.state.user
+    if user is not None:
+        return f"user:{user.id}", None
+    # 가입 없이도 내가 등록한 링크와 번역은 나만 보도록 방문자 쿠키로 구분한다.
+    visitor = request.cookies.get(VISITOR_COOKIE) or secrets.token_urlsafe(24)
+    return visitor, visitor
+
+
+def _redirect_to_link(request: Request, link_id: str, visitor: str | None):
+    response = RedirectResponse(request.url_for("link_detail", link_id=link_id), status_code=303)
+    if visitor:
+        response.set_cookie(
+            VISITOR_COOKIE, visitor, max_age=VISITOR_COOKIE_MAX_AGE, **_cookie_options(request)
+        )
+    return response
 
 
 @app.post("/links", response_class=HTMLResponse)
@@ -116,24 +150,103 @@ def register_link(request: Request, url: str = Form("")):
     try:
         normalized = normalize_url(url)
     except InvalidUrlError as exc:
-        return templates.TemplateResponse(
-            request,
-            "index.html",
-            {"url": url, "error": str(exc)},
-            status_code=400,
-        )
+        return _index(request, status_code=400, url=url, error=str(exc))
 
-    # 가입 없이도 내가 등록한 링크와 번역은 나만 보도록 방문자 쿠키로 구분한다.
-    visitor = request.cookies.get(VISITOR_COOKIE) or secrets.token_urlsafe(24)
-    user = request.state.user
-    owner = f"user:{user.id}" if user else visitor
+    owner, visitor = _new_link_owner(request)
     link = store.add(normalized, owner=owner)
-    response = RedirectResponse(request.url_for("link_detail", link_id=link.id), status_code=303)
-    if user is None:
-        response.set_cookie(
-            VISITOR_COOKIE, visitor, max_age=VISITOR_COOKIE_MAX_AGE, **_cookie_options(request)
+    return _redirect_to_link(request, link.id, visitor)
+
+
+@app.post("/texts", response_class=HTMLResponse, name="paste_text")
+async def paste_text(request: Request, title: str = Form(""), text: str = Form("")):
+    """링크 대신 글을 직접 붙여넣어 읽는다 (서버가 접속할 수 없는 사이트용)."""
+    text = text.strip()
+    title = title.strip()[:200]
+    if not text:
+        return _index(request, status_code=400, title=title, text_error="글을 붙여넣어 주세요.")
+    if len(text) > MAX_PASTE_CHARS:
+        return _index(
+            request,
+            status_code=400,
+            title=title,
+            text_error=f"글이 너무 길어요. {MAX_PASTE_CHARS:,}자까지 붙여넣을 수 있어요.",
         )
-    return response
+    lines = [line.strip() for line in text.splitlines()]
+    lang = guess_lang(text)
+    paragraphs = await run_in_threadpool(split_paragraphs, [x for x in lines if x], lang)
+    if not paragraphs:
+        return _index(
+            request, status_code=400, title=title, text=text, text_error="문장을 찾지 못했어요."
+        )
+    content = Content(title=title or "붙여넣은 글", lang=lang, paragraphs=paragraphs)
+    owner, visitor = _new_link_owner(request)
+    link = await run_in_threadpool(store.add, "", owner, content)
+    return _redirect_to_link(request, link.id, visitor)
+
+
+def bookmarklet_code(request: Request) -> str:
+    """읽던 페이지의 HTML을 우리 /import로 보내는 북마클릿.
+
+    사이트가 서버의 접속을 막아도, 사용자의 브라우저가 이미 받은 페이지를 보내므로 읽을 수 있다.
+    """
+    action = json.dumps(str(request.url_for("import_page")))
+    return (
+        "javascript:(()=>{const f=document.createElement('form');"
+        f"f.method='post';f.action={action};f.enctype='multipart/form-data';"
+        "f.acceptCharset='utf-8';f.style.display='none';"
+        "const a=(n,v)=>{const t=document.createElement('textarea');t.name=n;t.value=v;"
+        "f.appendChild(t)};a('url',location.href);"
+        "a('html',document.documentElement.outerHTML);"
+        "document.body.appendChild(f);f.submit()})()"
+    )
+
+
+@app.get("/bookmarklet", response_class=HTMLResponse, name="bookmarklet")
+def bookmarklet_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request, "bookmarklet.html", {"code": bookmarklet_code(request)}
+    )
+
+
+@app.post("/import", response_class=HTMLResponse, name="import_page")
+async def import_page(request: Request):
+    """북마클릿이 보낸 페이지를 받는다.
+
+    다른 사이트에서 온 POST라 쿠키(SameSite=Lax)가 붙지 않는다. 그래서 임시 주인으로 저장하고,
+    쿠키가 붙는 GET /import/{token}으로 보내서 거기서 진짜 주인에게 옮긴다.
+    """
+    try:
+        form = await request.form(max_part_size=MAX_IMPORT_BYTES)
+    except StarletteHTTPException:
+        # 너무 큰 필드는 Starlette가 400으로 막는다
+        return _index(request, status_code=413, error="페이지가 너무 커서 가져올 수 없어요.")
+    url, html = form.get("url"), form.get("html")
+    if not isinstance(url, str) or not isinstance(html, str) or not html.strip():
+        return _index(request, status_code=400, error="페이지 내용을 받지 못했어요.")
+    try:
+        normalized = normalize_url(url)
+    except InvalidUrlError as exc:
+        return _index(request, status_code=400, error=str(exc))
+    try:
+        content = await content_from_html(html, normalized)
+    except ExtractionError as exc:
+        return _index(request, status_code=400, url=normalized, error=str(exc))
+
+    token = secrets.token_urlsafe(24)
+    now = datetime.now(UTC)
+    await run_in_threadpool(store.delete_unclaimed, IMPORT_OWNER_PREFIX, now - IMPORT_CLAIM_TTL)
+    await run_in_threadpool(store.add, normalized, IMPORT_OWNER_PREFIX + token, content)
+    return RedirectResponse(request.url_for("claim_import", token=token), status_code=303)
+
+
+@app.get("/import/{token}", name="claim_import")
+async def claim_import(request: Request, token: str):
+    owner, visitor = _new_link_owner(request)
+    since = datetime.now(UTC) - IMPORT_CLAIM_TTL
+    link_id = await run_in_threadpool(store.claim, IMPORT_OWNER_PREFIX + token, owner, since)
+    if link_id is None:
+        raise HTTPException(status_code=404, detail="가져온 글을 찾을 수 없어요.")
+    return _redirect_to_link(request, link_id, visitor)
 
 
 @app.get("/links/{link_id}", response_class=HTMLResponse, name="link_detail")
@@ -287,7 +400,7 @@ async def vocab_add(request: Request, body: VocabAddRequest) -> JSONResponse:
         link = await run_in_threadpool(store.get, body.link_id, f"user:{user.id}")
         if link is None:
             return _json_error(404, "링크를 찾을 수 없어요.")
-        source_url = link.url
+        source_url = link.url or None
         link_id = link.id
         if link.content is not None:
             lang = link.content.lang
@@ -430,7 +543,7 @@ async def sentence_save(request: Request, body: SentenceSaveRequest) -> JSONResp
             sentences[body.sentence_index],
             translation,
             link.content.lang,
-            link.url,
+            link.url or None,
         )
     except SavedError as exc:
         return _json_error(400, str(exc))
@@ -560,8 +673,12 @@ def _json_error(status: int, message: str) -> JSONResponse:
 
 async def load_content(link: Link) -> Content:
     page = await app.state.fetch_html(link.url)
+    return await content_from_html(page.html, page.url)
+
+
+async def content_from_html(html: str, url: str) -> Content:
     # 본문 추출과 문장 분리는 CPU 작업이라 스레드에서 돌린다.
-    article = await run_in_threadpool(extract_article, page.html, page.url)
+    article = await run_in_threadpool(extract_article, html, url)
     paragraphs = await run_in_threadpool(split_paragraphs, article.paragraphs, article.lang)
     return Content(title=article.title, lang=article.lang, paragraphs=paragraphs)
 

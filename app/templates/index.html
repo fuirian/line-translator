@@ -25,5 +25,24 @@
   {% if error %}
   <p id="url-error" class="error" role="alert">{{ error }}</p>
   {% endif %}
+
+  <p class="muted alt-ways">
+    링크로 안 열리는 사이트(AO3 등)는 <a href="{{ url_for('bookmarklet') }}">북마클릿</a>으로 읽던 페이지를 바로 보내거나, 아래에 글을 붙여넣어 보세요.
+  </p>
+
+  <details class="paste"{% if text_error %} open{% endif %}>
+    <summary>글 붙여넣어서 보기</summary>
+    <form class="paste-form" method="post" action="{{ url_for('paste_text') }}">
+      <label for="paste-title" class="visually-hidden">제목</label>
+      <input id="paste-title" name="title" type="text" placeholder="제목 (선택)" maxlength="200" value="{{ title }}">
+      <label for="paste-text" class="visually-hidden">본문</label>
+      <textarea id="paste-text" name="text" rows="8" placeholder="읽고 싶은 글을 붙여넣으세요"
+        {% if text_error %}aria-invalid="true" aria-describedby="text-error"{% endif %}>{{ text }}</textarea>
+      <button type="submit">번역해서 보기</button>
+    </form>
+    {% if text_error %}
+    <p id="text-error" class="error" role="alert">{{ text_error }}</p>
+    {% endif %}
+  </details>
 </section>
 {% endblock %}

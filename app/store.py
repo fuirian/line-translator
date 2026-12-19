@@ -61,8 +61,13 @@ class LinkStore:
         # 테스트에서 DB를 바꿔 끼울 수 있게 DB를 그때그때 가져온다.
         self._get_db = get_db
 
-    def add(self, url: str, owner: str) -> Link:
+    def add(self, url: str, owner: str, content: Content | None = None) -> Link:
+        """링크를 등록한다. 본문을 이미 가지고 있으면(북마클릿, 붙여넣기) 함께 저장한다."""
         record = LinkRecord(id=secrets.token_urlsafe(8), url=url, owner=owner)
+        if content is not None:
+            record.title = content.title
+            record.lang = content.lang
+            record.paragraphs = content.paragraphs
         with self._get_db().session() as s:
             s.add(record)
             s.commit()
@@ -86,6 +91,34 @@ class LinkStore:
                 .values(title=content.title, lang=content.lang, paragraphs=content.paragraphs)
             )
             s.commit()
+
+    def claim(self, temp_owner: str, owner: str, since: datetime) -> str | None:
+        """임시 주인(북마클릿으로 가져온 글)을 진짜 주인으로 바꾼다. 링크 id를 돌려준다.
+
+        since보다 오래된 것은 받지 않는다.
+        """
+        with self._get_db().session() as s:
+            record = s.scalars(
+                select(LinkRecord).where(
+                    LinkRecord.owner == temp_owner, LinkRecord.created_at >= since
+                )
+            ).first()
+            if record is None:
+                return None
+            record.owner = owner
+            s.commit()
+            return record.id
+
+    def delete_unclaimed(self, prefix: str, before: datetime) -> int:
+        """가져가지 않은 임시 글을 지운다."""
+        with self._get_db().session() as s:
+            result = s.execute(
+                delete(LinkRecord).where(
+                    LinkRecord.owner.startswith(prefix), LinkRecord.created_at < before
+                )
+            )
+            s.commit()
+            return result.rowcount or 0
 
     def transfer(self, old_owner: str | None, new_owner: str) -> int:
         """비회원으로 등록한 링크를 로그인한 계정으로 옮긴다. 옮긴 개수를 돌려준다."""

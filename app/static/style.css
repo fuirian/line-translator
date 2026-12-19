@@ -512,3 +512,53 @@ span.original:focus-visible {
 
 .my-stat:hover { border-color: var(--accent); }
 .my-stat-number { font-size: 1.8rem; font-weight: 700; }
+
+/* 링크 대신 읽는 방법: 북마클릿, 붙여넣기 */
+.alt-ways { margin-top: 20px; }
+.paste { margin-top: 16px; }
+.paste summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.paste-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.paste-form input,
+.paste-form textarea {
+  font: inherit;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.paste-form textarea { resize: vertical; }
+.paste-form textarea[aria-invalid="true"] { border-color: var(--error); }
+.paste-form button {
+  align-self: flex-start;
+  font: inherit;
+  font-weight: 600;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+.paste-form button:hover { background: var(--accent-hover); }
+
+.bookmarklet-page .card { margin-bottom: 16px; }
+.bookmarklet-page h2 { font-size: 1.1rem; margin-top: 0; }
+.bookmarklet-page li { margin-bottom: 10px; }
+.bookmarklet-button {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: grab;
+}
+.bookmarklet-code {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  font: 0.8rem/1.4 ui-monospace, monospace;
+  word-break: break-all;
+}
