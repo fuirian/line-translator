@@ -48,7 +48,7 @@
 | LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
 | 정적 파일 | 템플릿에서는 `asset_url(request, '파일')`로 넣는다. 내용 해시를 `?v=`로 붙여서 파일이 바뀌면 브라우저가 새로 받는다 |
 | 컨테이너 | `Dockerfile` (python:3.12-slim, non-root, `$PORT` 사용). 비밀값은 이미지에 넣지 않고 실행 시 환경 변수로 |
-| 배포 | TBD (무료 플랜 후보: Render, Koyeb, Cloud Run) |
+| 배포 | Render 무료 웹 서비스(Docker, Singapore) + Neon PostgreSQL 무료 (Singapore). 설정은 `render.yaml`(Blueprint), 비밀값은 Render 환경 변수에 직접 입력. main 머지 후 CI가 통과하면 자동 배포. 상태 확인은 `GET /healthz`(DB 안 건드림). Neon은 pooler가 아닌 직접 연결 주소 사용. 무료라 15분 접속 없으면 잠듦 |
 
 ### 폴더 구조
 - `app/main.py`: FastAPI 앱과 라우트

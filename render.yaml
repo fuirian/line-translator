@@ -1,0 +1,24 @@
+# Render 배포 설정 (Blueprint). Render 대시보드 → New → Blueprint → 이 저장소를 고르면 아래대로 만들어진다.
+# 비밀값(sync: false)은 처음 만들 때 Render 화면에서 직접 입력한다. 이 파일에는 값을 넣지 않는다.
+services:
+  - type: web
+    name: line-translator
+    runtime: docker
+    plan: free
+    region: singapore          # 한국에서 가장 가까운 지역. Neon DB도 Singapore로 맞춘다.
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass   # main에 머지되고 CI가 통과하면 자동 배포
+    envVars:
+      - key: DATABASE_URL           # Neon 연결 문자열 (postgresql://...?sslmode=require)
+        sync: false
+      - key: AZURE_TRANSLATOR_KEY
+        sync: false
+      - key: AZURE_TRANSLATOR_REGION
+        sync: false
+      - key: DEEPL_API_KEY
+        sync: false
+      - key: GOOGLE_TRANSLATE_API_KEY
+        sync: false
+      - key: TRANSLATION_TARGET_LANG
+        value: ko

@@ -13,6 +13,12 @@ def test_index_shows_form():
     assert 'name="url"' in res.text
 
 
+def test_healthz_ok():
+    res = client.get("/healthz")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
 def test_register_valid_link_redirects_to_detail():
     res = client.post("/links", data={"url": "https://example.com/article"}, follow_redirects=False)
     assert res.status_code == 303
