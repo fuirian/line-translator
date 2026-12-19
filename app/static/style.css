@@ -562,3 +562,14 @@ span.original:focus-visible {
   font: 0.8rem/1.4 ui-monospace, monospace;
   word-break: break-all;
 }
+.bookmarklet-page h3 { font-size: 1rem; margin: 24px 0 8px; }
+.bookmarklet-page h3:first-of-type { margin-top: 8px; }
+.bookmarklet-page details { margin: 8px 0 0; }
+.bookmarklet-page summary { cursor: pointer; color: var(--accent); }
+kbd {
+  font: 0.85em ui-monospace, monospace;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}

@@ -109,6 +109,8 @@ def test_bookmarklet_page_posts_to_import():
     assert res.status_code == 200
     assert "javascript:" in res.text
     assert "http://testserver/import" in res.text
+    # 단축키가 안 될 때 메뉴로 즐겨찾기 바를 켜는 방법도 안내한다.
+    assert "북마크바 표시" in res.text
 
 
 def test_paste_text_shows_sentences():

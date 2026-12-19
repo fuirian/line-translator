@@ -5,32 +5,69 @@
 {% block content %}
 <section class="bookmarklet-page">
   <h1>북마클릿으로 읽던 페이지 보내기</h1>
-  <p class="lead">AO3처럼 우리 서버가 들어갈 수 없는 사이트도, 내 브라우저에서 열어 둔 페이지를 그대로 보내서 한 줄씩 읽을 수 있어요.</p>
+  <p class="lead">
+    AO3처럼 링크를 넣으면 "사이트가 막고 있어요"가 뜨는 곳이 있어요.
+    그럴 땐 그 페이지를 내 브라우저로 연 다음, 즐겨찾기에 넣어 둔 <strong>한 줄 번역</strong> 버튼을 누르면 돼요.
+    한 번만 설치하면 계속 쓸 수 있어요.
+  </p>
 
   <div class="card">
-    <h2>컴퓨터</h2>
+    <h2>컴퓨터에서 설치하기</h2>
+
+    <h3>1단계. 즐겨찾기 바 켜기</h3>
+    <p class="muted">주소창 바로 아래에 즐겨찾기(북마크)가 한 줄로 보이면 이미 켜져 있는 거예요. 2단계로 넘어가세요.</p>
+    <ul>
+      <li><strong>크롬</strong>: 오른쪽 위 <strong>⋮</strong> → <strong>북마크 및 목록</strong> → <strong>북마크바 표시</strong></li>
+      <li><strong>엣지</strong>: 오른쪽 위 <strong>⋯</strong> → <strong>설정</strong> → <strong>모양</strong> → <strong>즐겨찾기 모음 표시</strong>를 <strong>항상</strong>으로</li>
+      <li><strong>사파리(Mac)</strong>: 위쪽 메뉴 <strong>보기</strong> → <strong>즐겨찾기 막대 보기</strong></li>
+    </ul>
+    <p class="muted">단축키 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (Mac은 <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>)로도 켤 수 있어요. 삼성 노트북처럼 이 단축키에 다른 프로그램(빅스비 등)이 열리면 위의 메뉴 방법을 쓰세요.</p>
+
+    <h3>2단계. 버튼을 즐겨찾기 바로 끌어다 놓기</h3>
+    <p>아래 파란 버튼을 마우스로 꾹 누른 채 즐겨찾기 바 위로 끌고 가서 놓으세요. 버튼을 그냥 클릭하면 아무 일도 안 일어나요.</p>
+    <p><a class="bookmarklet-button" href="{{ code }}">한 줄 번역</a></p>
+    <details>
+      <summary>끌어다 놓기가 안 되면</summary>
+      <ol>
+        <li>아래 <strong>코드 복사</strong>를 눌러요.</li>
+        <li>즐겨찾기 바의 빈 곳을 마우스 오른쪽 버튼으로 누르고 <strong>페이지 추가</strong>(엣지는 <strong>즐겨찾기 추가</strong>)를 골라요.</li>
+        <li>이름에 <strong>한 줄 번역</strong>, 주소(URL)에 복사한 코드를 붙여넣고 저장해요.</li>
+      </ol>
+    </details>
+
+    <h3>3단계. 써 보기</h3>
     <ol>
-      <li>즐겨찾기 바가 안 보이면 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (Mac은 <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>)로 켜요.</li>
-      <li>아래 버튼을 즐겨찾기 바로 <strong>끌어다 놓아요</strong>.
-        <p><a class="bookmarklet-button" href="{{ code }}">한 줄 번역</a></p>
-      </li>
-      <li>읽고 싶은 페이지를 열고 즐겨찾기 바의 <strong>한 줄 번역</strong>을 누르면 여기로 넘어와요.</li>
+      <li>읽고 싶은 글(예: AO3 작품 페이지)을 브라우저로 열어요.</li>
+      <li>즐겨찾기 바의 <strong>한 줄 번역</strong>을 눌러요.</li>
+      <li>이 사이트로 넘어오면서 원문과 번역이 한 줄씩 나와요.</li>
     </ol>
   </div>
 
   <div class="card">
-    <h2>휴대폰</h2>
+    <h2>휴대폰에서 설치하기 (크롬 기준)</h2>
+    <p class="muted">휴대폰은 끌어다 놓기가 안 돼서 조금 번거로워요. 한 번만 하면 돼요.</p>
     <ol>
-      <li>아무 페이지나 즐겨찾기에 추가하고, 이름은 <strong>한 줄 번역</strong>으로 바꿔요.</li>
-      <li>그 즐겨찾기를 편집해서 주소(URL)를 아래 코드로 바꿔요.
-        <textarea class="bookmarklet-code" readonly rows="4" aria-label="북마클릿 코드">{{ code }}</textarea>
-        <button type="button" class="link-button" data-copy-code>코드 복사</button>
-      </li>
-      <li>읽고 싶은 페이지에서 주소창에 <strong>한 줄 번역</strong>을 입력하고, 즐겨찾기에서 나온 항목을 눌러요. (Chrome 기준)</li>
+      <li>아래 <strong>코드 복사</strong>를 눌러 코드를 복사해 둬요.</li>
+      <li>지금 이 페이지에서 오른쪽 위 <strong>⋮</strong> → <strong>☆</strong>를 눌러 북마크에 추가해요.</li>
+      <li>⋮ → <strong>북마크</strong>에서 방금 추가한 북마크 옆 <strong>⋮</strong>(또는 길게 누르기) → <strong>수정</strong>을 골라요.</li>
+      <li>이름을 <strong>한 줄 번역</strong>으로, 주소(URL)를 지우고 복사한 코드로 바꾼 뒤 저장해요.</li>
+      <li>읽고 싶은 글을 연 다음, 주소창을 눌러 <strong>한 줄 번역</strong>이라고 입력하고 목록에 나온 북마크를 누르면 돼요.</li>
     </ol>
+    <p class="muted">아이폰 사파리도 같은 방법이에요. 공유 버튼으로 북마크를 추가한 뒤 북마크 편집에서 주소를 코드로 바꾸세요.</p>
   </div>
 
-  <p class="muted">AO3에서 여러 챕터를 한 번에 읽으려면 작품 위쪽 <strong>Entire Work</strong>를 누른 다음 보내세요. 보낸 글은 링크처럼 나만 볼 수 있어요.</p>
+  <div class="card">
+    <h2>북마클릿 코드</h2>
+    <textarea class="bookmarklet-code" readonly rows="4" aria-label="북마클릿 코드">{{ code }}</textarea>
+    <button type="button" class="link-button" data-copy-code>코드 복사</button>
+  </div>
+
+  <h2>알아 두면 좋아요</h2>
+  <ul class="muted">
+    <li>AO3에서 여러 챕터를 한 번에 읽으려면 작품 위쪽 <strong>Entire Work</strong>를 누른 다음 보내세요.</li>
+    <li>보낸 글은 링크로 등록한 글처럼 나만 볼 수 있어요.</li>
+    <li>북마클릿이 번거로우면 <a href="{{ url_for('index') }}">첫 화면</a>의 <strong>글 붙여넣어서 보기</strong>에 글을 붙여넣어도 돼요.</li>
+  </ul>
 </section>
 {% endblock %}
 
