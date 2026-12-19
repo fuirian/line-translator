@@ -18,7 +18,7 @@ from app import auth
 from app.config import get_settings
 from app.db import Database
 from app.dictionary import AzureDictionary, find_meaning
-from app.extract import ExtractionError, extract_article, guess_lang
+from app.extract import ExtractionError, extract_article, guess_lang, pick_lang
 from app.fetcher import FetchError, fetch_html
 from app.saved import SavedError, SavedSentenceStore
 from app.sentences import split_paragraphs
@@ -263,6 +263,10 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             error = str(exc)
         else:
             await run_in_threadpool(store.save_content, link.id, link.content)
+    elif (lang := _corrected_lang(link.content)) != link.content.lang:
+        # 예전에 html lang만 믿고 잘못 저장된 글(예: 픽시브 일본어가 ko)을 고친다
+        link.content.lang = lang
+        await run_in_threadpool(store.save_content, link.id, link.content)
 
     target_lang = app.state.target_lang
     translations = (
@@ -681,6 +685,10 @@ async def content_from_html(html: str, url: str) -> Content:
     article = await run_in_threadpool(extract_article, html, url)
     paragraphs = await run_in_threadpool(split_paragraphs, article.paragraphs, article.lang)
     return Content(title=article.title, lang=article.lang, paragraphs=paragraphs)
+
+
+def _corrected_lang(content: Content) -> str | None:
+    return pick_lang(content.lang, " ".join(content.sentences[:200]))
 
 
 async def translate_content(

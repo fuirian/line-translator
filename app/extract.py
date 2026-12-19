@@ -35,7 +35,7 @@ def extract_article(html: str, url: str | None = None) -> Article:
         paragraphs = _with_readability(html)
     if _too_short(paragraphs):
         raise ExtractionError("본문을 찾지 못했어요.")
-    lang = detect_lang(html) or guess_lang(" ".join(paragraphs))
+    lang = pick_lang(detect_lang(html), " ".join(paragraphs))
     return Article(title=_title(html), paragraphs=paragraphs, lang=lang)
 
 
@@ -44,8 +44,16 @@ def detect_lang(html: str) -> str | None:
     return match.group(1).lower() if match else None
 
 
+def pick_lang(html_lang: str | None, text: str) -> str | None:
+    """본문 글자로 한중일을 알아낼 수 있으면 그걸 믿고, 아니면 html lang을 쓴다.
+
+    픽시브처럼 html lang이 글의 언어가 아니라 보는 사람의 화면 언어인 사이트가 있다.
+    """
+    return guess_lang(text) or html_lang
+
+
 def guess_lang(text: str) -> str | None:
-    """html lang 속성이 없을 때 글자 종류로 대략 추측한다 (한중일 구분용)."""
+    """글자 종류로 한중일을 대략 추측한다. 라틴 문자 글은 None."""
     sample = text[:3000]
     counts = {"ko": 0, "ja": 0, "zh": 0, "latin": 0}
     for ch in sample:
@@ -58,7 +66,8 @@ def guess_lang(text: str) -> str | None:
             counts["zh"] += 1
         elif ch.isascii() and ch.isalpha():
             counts["latin"] += 1
-    if counts["ja"] > 0 and counts["ja"] + counts["zh"] > counts["latin"]:
+    cjk = counts["ja"] + counts["zh"]
+    if counts["ja"] > 0 and cjk > counts["latin"] and cjk > counts["ko"]:
         return "ja"  # 일본어는 한자와 가나를 섞어 쓴다
     best = max(counts, key=counts.get)
     if counts[best] == 0 or best == "latin":
