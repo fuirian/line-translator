@@ -69,6 +69,13 @@
   </section>
   {% endfor %}
   </div>
+  {% if content %}
+  <aside class="reader-progress" data-reading-progress hidden aria-label="읽은 위치">
+    <p class="progress-label"><span><strong data-progress-current>1</strong> / <span data-progress-total>{{ content.sentence_count }}</span> 문장</span> <span class="progress-percent" data-progress-percent>(0%)</span></p>
+    <div class="progress-track"><div class="progress-bar" data-progress-bar></div></div>
+    <img class="progress-art" src="{{ asset_url(request, 'reading.svg') }}" alt="" width="140" height="96">
+  </aside>
+  {% endif %}
   <a class="secondary reader-more" href="{{ url_for('index') }}">다른 링크 등록하기</a>
   {% endif %}
 </article>
@@ -79,6 +86,7 @@
 <script src="{{ asset_url(request, 'reader.js') }}" defer></script>
 {% endif %}
 {% if content %}
+<script src="{{ asset_url(request, 'progress.js') }}" defer></script>
 <script src="{{ asset_url(request, 'vocab.js') }}" defer></script>
 <script src="{{ asset_url(request, 'sentences.js') }}" defer></script>
 {% endif %}

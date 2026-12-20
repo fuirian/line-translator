@@ -808,3 +808,71 @@ kbd {
   .reader .original { font-size: 0.95rem; }
   .reader .translated { font-size: 0.92rem; }
 }
+
+/* --- 읽은 위치(문장 진행도): 넓은 화면은 왼쪽 카드, 좁은 화면은 아래 바 --- */
+
+.reader-progress {
+  position: fixed;
+  z-index: 5;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+}
+
+.reader-progress[hidden] { display: none; }
+
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.progress-percent { color: var(--muted); }
+
+.progress-track {
+  height: 6px;
+  background: #ececee;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  width: 0;
+  height: 100%;
+  background: var(--text);
+  border-radius: inherit;
+  transition: width 0.2s ease;
+}
+
+.progress-art { display: block; width: 100%; height: auto; margin-top: 14px; }
+
+/* 본문 칸(720px) 왼쪽 바깥 */
+@media (min-width: 1100px) {
+  .reader-progress {
+    top: 100px;
+    left: calc(50% - 360px - 172px);
+    width: 160px;
+    padding: 14px 14px 10px;
+    border-radius: var(--radius);
+  }
+}
+
+@media (max-width: 1099px) {
+  .reader-progress {
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    width: min(220px, calc(100vw - 32px));
+    padding: 8px 16px 10px;
+    border-radius: 999px;
+  }
+  .progress-label { justify-content: center; margin-bottom: 6px; }
+  .progress-percent, .progress-art { display: none; }
+  .progress-track { height: 4px; }
+  /* 마지막 문장이 아래 바에 가리지 않게 */
+  .reader { padding-bottom: 56px; }
+}
