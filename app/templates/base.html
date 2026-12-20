@@ -8,16 +8,23 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="logo" href="{{ url_for('index') }}">한 줄 번역기</a>
-    {% if request.state.user %}
+    <a class="logo" href="{{ url_for('index') }}">
+      <img class="logo-icon" src="{{ asset_url(request, 'logo.svg') }}" alt="" width="26" height="26">
+      <span>한 줄 번역기<span class="logo-en"> (LineTrans)</span></span>
+    </a>
     {% set path = request.url.path %}
+    {% set mode = request.query_params.get('mode') or ('text' if text_error else 'link') %}
+    {% set menu = [('index', '웹 페이지 링크 번역', 'link'), ('index', '텍스트 직접 번역', 'text'), ('sentences_page', '저장한 문장', None)] %}
+    {% if request.state.user %}
+    {% set menu = menu + [('vocab_page', '단어장', None), ('my_page', '마이페이지', None)] %}
+    {% endif %}
     <nav class="main-menu" aria-label="메뉴">
-      {% for name, label in [('vocab_page', '단어장'), ('sentences_page', '저장 문장'), ('my_page', '마이페이지')] %}
+      {% for name, label, tab in menu %}
       {% set href = url_for(name) %}
-      <a href="{{ href }}"{% if path == href.path %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% set active = path == href.path and (tab is none or tab == mode) %}
+      <a href="{{ href }}{% if tab == 'text' %}?mode=text{% endif %}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
-    {% endif %}
     <nav class="account">
       {% if request.state.user %}
       <span class="account-email">{{ request.state.user.email }}</span>
@@ -25,7 +32,7 @@
         <button type="submit" class="link-button">로그아웃</button>
       </form>
       {% else %}
-      <a href="{{ url_for('login') }}">로그인</a>
+      <a class="account-login" href="{{ url_for('login') }}">로그인</a>
       <a class="account-signup" href="{{ url_for('signup') }}">회원가입</a>
       {% endif %}
     </nav>
