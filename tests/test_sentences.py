@@ -136,8 +136,10 @@ def test_menu_bar_and_my_page(fresh_db):
     assert 'class="active" aria-current="page">저장한 문장' in c.get("/sentences").text
 
     me = c.get("/me").text
-    assert 'class="active" aria-current="page">마이페이지' in me
+    assert 'aria-current="page">마이페이지' in me
     assert "me@example.com" in me
+    # 아이디(이메일)는 상단에 띄우지 않는다.
+    assert "me@example.com" not in home
     assert '<span class="my-stat-number">1</span>' in me
 
 

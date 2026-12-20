@@ -48,22 +48,41 @@
   </p>
   {% endif %}
 
-  <div class="preview card" aria-label="한 줄씩 나란히 보기 예시">
-    <p class="preview-title">한 줄씩 나란히 보기 예시 <span class="preview-title-en">(Line-by-Line Translation Preview)</span></p>
-    <ul class="preview-lines">
-      <li>
-        <span class="preview-src"><span class="preview-lang">[EN]</span> Reading should be effortless and joyful.</span>
-        <svg class="preview-arrow" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13l-3-3M17 13H4l3 3"/></svg>
-        <span class="preview-dst"><span class="preview-lang">[KO]</span> 독서는 수고롭지 않고 즐거워야 합니다.</span>
-      </li>
-      <li>
-        <span class="preview-src"><span class="preview-lang">[EN]</span> Paste any web link to read sentence by sentence.</span>
-        <svg class="preview-arrow" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13l-3-3M17 13H4l3 3"/></svg>
-        <span class="preview-dst"><span class="preview-lang">[KO]</span> 어떤 웹 링크든 붙여넣어 한 문장씩 읽어보세요.</span>
-      </li>
-    </ul>
+  <div class="preview card" aria-label="번역 화면 미리 보기">
+    <p class="preview-title">이렇게 읽어요</p>
+    <p class="muted preview-hint">문장을 누르면 번역이 나와요. 단어를 드래그하면 단어장에, ☆를 누르면 저장한 문장에 넣어요.</p>
+    <div class="preview-lines">
+      <div class="line" data-preview-line>
+        <span class="line-no">1</span>
+        <div class="line-body">
+          <span class="original" role="button" tabindex="0" aria-expanded="true" aria-controls="preview-t1">The rain had stopped by the time she reached the station.</span>
+          <p class="translated" id="preview-t1" lang="ko">그녀가 역에 도착했을 무렵 비는 그쳐 있었다.</p>
+        </div>
+        <span class="line-save" aria-hidden="true">☆</span>
+      </div>
+      <div class="line" data-preview-line>
+        <span class="line-no">2</span>
+        <div class="line-body">
+          <span class="original" role="button" tabindex="0" aria-expanded="true" aria-controls="preview-t2">She took out the letter and read it again, slowly.</span>
+          <p class="translated" id="preview-t2" lang="ko">그녀는 편지를 꺼내 천천히 다시 읽었다.</p>
+        </div>
+        <span class="line-save saved" aria-hidden="true">★</span>
+      </div>
+      <div class="line" data-preview-line>
+        <span class="line-no">3</span>
+        <div class="line-body">
+          <span class="original" role="button" tabindex="0" aria-expanded="false" aria-controls="preview-t3">Nothing about it made sense anymore.</span>
+          <p class="translated" id="preview-t3" lang="ko" hidden>그 무엇도 더는 말이 되지 않았다.</p>
+        </div>
+        <span class="line-save" aria-hidden="true">☆</span>
+      </div>
+    </div>
   </div>
 
   <img class="hero-art" src="{{ asset_url(request, 'landing.svg') }}" alt="" width="360" height="180">
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset_url(request, 'landing.js') }}" defer></script>
 {% endblock %}

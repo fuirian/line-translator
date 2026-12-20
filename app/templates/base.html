@@ -9,14 +9,14 @@
 <body>
   <header class="site-header">
     <a class="logo" href="{{ url_for('index') }}">
-      <img class="logo-icon" src="{{ asset_url(request, 'logo.svg') }}" alt="" width="26" height="26">
-      <span>한 줄 번역기<span class="logo-en"> (LineTrans)</span></span>
+      <img class="logo-icon" src="{{ asset_url(request, 'logo.svg') }}" alt="" width="20" height="20">
+      <span>한 줄 번역기</span>
     </a>
     {% set path = request.url.path %}
     {% set mode = request.query_params.get('mode') or ('text' if text_error else 'link') %}
     {% set menu = [('index', '웹 페이지 링크 번역', 'link'), ('index', '텍스트 직접 번역', 'text'), ('sentences_page', '저장한 문장', None)] %}
     {% if request.state.user %}
-    {% set menu = menu + [('vocab_page', '단어장', None), ('my_page', '마이페이지', None)] %}
+    {% set menu = menu + [('vocab_page', '단어장', None)] %}
     {% endif %}
     <nav class="main-menu" aria-label="메뉴">
       {% for name, label, tab in menu %}
@@ -27,7 +27,8 @@
     </nav>
     <nav class="account">
       {% if request.state.user %}
-      <span class="account-email">{{ request.state.user.email }}</span>
+      {% set me = url_for('my_page') %}
+      <a class="account-login{% if path == me.path %} active{% endif %}" href="{{ me }}"{% if path == me.path %} aria-current="page"{% endif %}>마이페이지</a>
       <form method="post" action="{{ url_for('logout') }}">
         <button type="submit" class="link-button">로그아웃</button>
       </form>

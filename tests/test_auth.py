@@ -28,15 +28,16 @@ def test_pages_render():
     assert 'href="http://testserver/login"' in home
 
 
-def test_signup_logs_in_and_shows_email():
+def test_signup_logs_in_and_shows_my_page():
     c = new_client()
     res = signup(c)
     assert res.status_code == 303
     assert "lt_session=" in res.headers["set-cookie"]
     assert "httponly" in res.headers["set-cookie"].lower()
     home = c.get("/").text
-    assert "me@example.com" in home
+    assert "마이페이지" in home
     assert "로그아웃" in home
+    assert "me@example.com" in c.get("/me").text
 
 
 def test_password_is_hashed(fresh_db):
@@ -79,11 +80,11 @@ def test_login_and_logout():
         follow_redirects=False,
     )
     assert res.status_code == 303
-    assert "me@example.com" in c.get("/").text
+    assert "로그아웃" in c.get("/").text
 
     c.post("/logout", follow_redirects=False)
     home = c.get("/").text
-    assert "me@example.com" not in home
+    assert "로그아웃" not in home
     assert "회원가입" in home
 
 
