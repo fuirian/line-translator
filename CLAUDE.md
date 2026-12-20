@@ -45,7 +45,7 @@
 | 단어 뜻 | `app/dictionary.py`: Azure Translator 사전 조회(Dictionary Lookup, 같은 키·같은 무료 한도, 영어↔다른 언어만. 굽은 따옴표는 곧은 따옴표로, 문장 첫 대문자 단어는 소문자로도 찾음) → 없으면 번역 엔진으로 단어 번역 → 그래도 없으면 빈 뜻(사용자가 직접 입력) |
 | 결제 | TBD |
 | 기계번역 API | Azure Translator(기본, 무료 월 200만 자) → DeepL(월 50만 자) → Google Cloud Translation(월 50만 자) 순서. 키는 `.env` (`AZURE_TRANSLATOR_KEY`/`AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`). 키 있는 엔진만 쓰고, 한도 초과·오류면 다음 엔진(`FallbackTranslator`). 키가 하나도 없으면 원문만 표시 |
-| 번역 구조 | 번역은 숨김이 기본이다. `reader.js`가 화면에 보이는 문장과 화면 1.5개 아래까지만 30문장씩 미리 번역해 두고(스크롤하면 앞쪽을 계속 번역), 문장을 누르면 바로 보여준다. 끝까지 안 읽은 긴 글은 아래쪽을 번역하지 않는다. 아직 안 된 문장을 누르면 그 문장을 먼저 번역한다 (`POST /links/{id}/translations`). `app/translation/`의 `Translator` 인터페이스. 번역 결과를 **사용자끼리 공유하는 캐시는 두지 않는다** (번역본 재배포가 될 수 있음). 번역은 링크별로 저장하고, 링크는 등록한 방문자(쿠키 `lt_visitor`)만 볼 수 있다. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
+| 번역 구조 | 번역은 숨김이 기본이다. `reader.js`가 화면에 보이는 문장과 화면 1.5개 아래까지만 30문장씩 미리 번역해 두고(스크롤하면 앞쪽을 계속 번역), 문장을 누르면 바로 보여준다. 끝까지 안 읽은 긴 글은 아래쪽을 번역하지 않는다. 화면은 문장마다 흰 카드(번호 동그라미, 번역은 구분선 아래, 번역이 열리면 ☆는 카드 오른쪽 아래), 위에 ★ 안내 줄과 "전체 번역 보기". 아직 안 된 문장을 누르면 그 문장을 먼저 번역한다 (`POST /links/{id}/translations`). `app/translation/`의 `Translator` 인터페이스. 번역 결과를 **사용자끼리 공유하는 캐시는 두지 않는다** (번역본 재배포가 될 수 있음). 번역은 링크별로 저장하고, 링크는 등록한 방문자(쿠키 `lt_visitor`)만 볼 수 있다. 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
 | LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
 | 정적 파일 | 템플릿에서는 `asset_url(request, '파일')`로 넣는다. 내용 해시를 `?v=`로 붙여서 파일이 바뀌면 브라우저가 새로 받는다 |
 | 컨테이너 | `Dockerfile` (python:3.12-slim, non-root, `$PORT` 사용). 비밀값은 이미지에 넣지 않고 실행 시 환경 변수로 |

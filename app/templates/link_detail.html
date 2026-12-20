@@ -5,14 +5,15 @@
 {% block content %}
 <article class="reader">
   <header class="reader-header">
-    <p class="eyebrow">원문</p>
     <h1>{{ content.title if content and content.title else "제목 없음" }}</h1>
-    {% if link.url %}
-    <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ link.url }}</a>
-    {% endif %}
-    {% if content %}
-    <p class="meta">문장 {{ content.sentence_count }}개{% if content.lang %} · 원문 {{ content.lang }}{% endif %}{% if translations_enabled %} → {{ target_lang }}{% endif %}</p>
-    {% endif %}
+    <div class="reader-meta">
+      {% if link.url %}
+      <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow"><span class="source-label">원문</span><span class="source-text">{{ link.url }}</span><span class="source-arrow" aria-hidden="true">↗</span></a>
+      {% endif %}
+      {% if content %}
+      <p class="meta">문장 {{ content.sentence_count }}개{% if content.lang %} · 원문 {{ content.lang }}{% endif %}{% if translations_enabled %} → {{ target_lang }}{% endif %}</p>
+      {% endif %}
+    </div>
   </header>
 
   {% if error %}
@@ -31,7 +32,7 @@
   </div>
   {% else %}
   <div class="toolbar">
-    <p class="muted">문장을 누르면 번역이 보여요. 단어를 드래그하면 번역에서 같은 뜻 부분을 표시하고 단어장에 저장할 수 있어요. ☆를 누르면 문장을 저장해요.</p>
+    <p class="muted reader-hint"><span class="hint-star" aria-hidden="true">★</span>문장을 누르면 번역이 보여요. 단어를 드래그하면 번역에서 같은 뜻 부분을 표시하고 단어장에 저장할 수 있어요. ☆를 누르면 문장을 저장해요.</p>
     <button type="button" class="toggle-all" data-toggle-all aria-pressed="false">전체 번역 보기</button>
   </div>
   <p class="error" role="alert" data-translate-error hidden></p>
@@ -68,7 +69,7 @@
   </section>
   {% endfor %}
   </div>
-  <a class="secondary" href="{{ url_for('index') }}">다른 링크 등록하기</a>
+  <a class="secondary reader-more" href="{{ url_for('index') }}">다른 링크 등록하기</a>
   {% endif %}
 </article>
 {% endblock %}
