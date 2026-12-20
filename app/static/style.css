@@ -702,6 +702,37 @@ kbd {
   margin: 0 0 10px;
 }
 
+/* 제목도 문장처럼 누르면 번역이 열린다 */
+.title-line { margin: 0 0 10px; }
+.title-line h1 { margin: 0; }
+
+.title-original {
+  cursor: pointer;
+  user-select: text;
+  border-radius: 4px;
+}
+
+@media (hover: hover) {
+  .title-original:hover { text-decoration: underline dotted #c4c4c8; text-underline-offset: 6px; }
+}
+
+.title-original:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.title-line.loading .title-original { opacity: 0.55; cursor: progress; }
+
+.title-translated {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  color: var(--translation);
+  font-size: clamp(1.05rem, 2.4vw, 1.25rem);
+  font-weight: 700;
+  line-height: 1.45;
+  border-top: 1px solid #ececee;
+}
+
 .reader-meta {
   display: flex;
   flex-wrap: wrap;

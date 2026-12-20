@@ -10,6 +10,7 @@
   const errorBox = document.querySelector("[data-translate-error]");
   const toggleAllButton = document.querySelector("[data-toggle-all]");
   const lines = Array.from(container.querySelectorAll(".line"));
+  const title = createTitle(document.querySelector("[data-title-url]"));
   const CHUNK = 30; // 미리 번역할 때 한 번에 보내는 문장 수
   const LOOKAHEAD = "0px 0px 150% 0px"; // 화면 1.5개 아래까지 미리 번역
   const MAX_BATCH = 200; // 서버의 한 번 요청 최대 문장 수와 같다
@@ -98,10 +99,81 @@
     chunkOf.forEach((_, firstLine) => observer.observe(firstLine));
   }
 
+  // 글 제목: 문장과 같이 누르면 번역을 보여주고 다시 누르면 숨긴다. 문장 번역과 따로 요청한다.
+  function createTitle(box) {
+    if (!box) return null;
+    const original = box.querySelector(".title-original");
+    const translated = box.querySelector(".title-translated");
+    let inFlight = null;
+    const hasText = () => translated.textContent.trim() !== "";
+    const t = {
+      isOpen: () => !translated.hidden,
+      hasTranslation: hasText,
+      setOpen(open) {
+        translated.hidden = !open;
+        original.setAttribute("aria-expanded", String(open));
+      },
+      ensure() {
+        if (hasText()) return Promise.resolve();
+        if (!inFlight) {
+          inFlight = (async () => {
+            const res = await fetch(box.dataset.titleUrl, { method: "POST" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || "제목을 번역하지 못했어요.");
+            translated.textContent = data.translation ?? "";
+          })().finally(() => {
+            inFlight = null;
+          });
+        }
+        return inFlight;
+      },
+      async toggle() {
+        if (t.isOpen()) {
+          t.setOpen(false);
+          updateToggleAll();
+          return;
+        }
+        clearError();
+        if (!hasText()) {
+          box.classList.add("loading");
+          try {
+            await t.ensure();
+          } catch (err) {
+            showError(err.message);
+            return;
+          } finally {
+            box.classList.remove("loading");
+          }
+        }
+        t.setOpen(true);
+        updateToggleAll();
+      },
+    };
+    // 문장과 같이 드래그·더블클릭(글자 고르기)은 번역을 여닫지 않는다.
+    let timer = null;
+    original.addEventListener("click", (event) => {
+      clearTimeout(timer);
+      if (event.detail > 1) return;
+      timer = setTimeout(() => {
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && selection.toString().trim() !== "") return;
+        t.toggle();
+      }, 250);
+    });
+    original.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      t.toggle();
+    });
+    return t;
+  }
+
+  const allOpen = () => lines.every(isOpen) && (!title || title.isOpen());
+
   function updateToggleAll() {
-    const allOpen = lines.every(isOpen);
-    toggleAllButton.textContent = allOpen ? "전체 번역 숨기기" : "전체 번역 보기";
-    toggleAllButton.setAttribute("aria-pressed", String(allOpen));
+    const allOpen_ = allOpen();
+    toggleAllButton.textContent = allOpen_ ? "전체 번역 숨기기" : "전체 번역 보기";
+    toggleAllButton.setAttribute("aria-pressed", String(allOpen_));
   }
 
   async function toggleLine(line) {
@@ -127,20 +199,22 @@
   }
 
   async function toggleAll() {
-    if (lines.every(isOpen)) {
+    if (allOpen()) {
       lines.forEach((line) => setOpen(line, false));
+      title?.setOpen(false);
       updateToggleAll();
       return;
     }
     clearError();
     toggleAllButton.disabled = true;
     try {
-      await ensureTranslated(lines);
+      await Promise.all([ensureTranslated(lines), title?.ensure()]);
     } catch (err) {
       showError(err.message);
     } finally {
       // 번역이 준비된 문장은 모두 보여준다
       lines.filter(hasTranslation).forEach((line) => setOpen(line, true));
+      if (title?.hasTranslation()) title.setOpen(true);
       toggleAllButton.disabled = false;
       updateToggleAll();
     }
@@ -173,6 +247,7 @@
   toggleAllButton.addEventListener("click", toggleAll);
 
   startPrefetch();
+  title?.ensure().catch(() => {}); // 제목은 맨 위에 보이니 바로 번역해 둔다
 
   // 단어 표시(vocab.js)가 번역을 준비하고 여는 데 쓴다.
   window.lineReader = {

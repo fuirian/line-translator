@@ -71,6 +71,41 @@ def test_translate_rejects_bad_indices():
     assert client.post(api, json={"indices": list(range(201))}).status_code == 422
 
 
+def test_title_is_translated_on_request(fake_translator):
+    location, _ = _register()
+    res = client.get(location)
+    assert 'class="title-original"' in res.text
+    assert "title-translation" in res.text
+    assert fake_translator.calls == []  # 처음에는 번역하지 않는다
+
+    res = client.post(location + "/title-translation")
+    assert res.status_code == 200
+    assert res.json() == {"translation": "[ko] Test Article"}
+    assert fake_translator.calls == [["Test Article"]]
+
+    # 한 번 번역한 제목은 다시 번역하지 않고, 화면에 숨김으로 미리 들어 있다
+    assert client.post(location + "/title-translation").json() == {
+        "translation": "[ko] Test Article"
+    }
+    assert len(fake_translator.calls) == 1
+    page = client.get(location).text
+    assert "[ko] Test Article</p>" in page
+    assert 'id="title-translated" lang="ko" hidden' in page
+
+
+def test_title_translation_does_not_change_sentence_translations(fake_translator):
+    location, api = _register()
+    client.get(location)
+    client.post(location + "/title-translation")
+    res = client.post(api, json={"indices": [0]})
+    assert res.json()["translations"] == {"0": "[ko] Test Article"}
+    assert "-1" not in res.json()["translations"]
+
+
+def test_title_translation_unknown_link_is_404(fake_translator):
+    assert client.post("/links/nope/title-translation").status_code == 404
+
+
 def test_translate_unknown_link_is_404():
     assert client.post("/links/nope/translations", json={"indices": [0]}).status_code == 404
 

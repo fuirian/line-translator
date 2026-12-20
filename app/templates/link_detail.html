@@ -5,7 +5,14 @@
 {% block content %}
 <article class="reader">
   <header class="reader-header">
+    {% if translations_enabled and content and content.title %}
+    <div class="title-line" data-title-url="{{ url_for('translate_title', link_id=link.id) }}">
+      <h1><span class="title-original" role="button" tabindex="0" aria-expanded="false" aria-controls="title-translated">{{ content.title }}</span></h1>
+      <p class="title-translated" id="title-translated" lang="{{ target_lang }}" hidden>{{ title_translation or "" }}</p>
+    </div>
+    {% else %}
     <h1>{{ content.title if content and content.title else "제목 없음" }}</h1>
+    {% endif %}
     <div class="reader-meta">
       {% if link.url %}
       <a class="source-url" href="{{ link.url }}" target="_blank" rel="noopener noreferrer nofollow"><span class="source-label">원문</span><span class="source-text">{{ link.url }}</span><span class="source-arrow" aria-hidden="true">↗</span></a>

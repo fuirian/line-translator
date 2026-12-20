@@ -32,6 +32,8 @@ BASE_DIR = Path(__file__).resolve().parent
 VISITOR_COOKIE = "lt_visitor"
 VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
 MAX_SENTENCES_PER_REQUEST = 200
+# 글 제목의 번역은 문장 번역과 같은 표에 이 번호로 저장한다 (문장 번호는 0부터).
+TITLE_INDEX = -1
 # 북마클릿으로 보낸 페이지 HTML 최대 크기, 붙여넣기 글 최대 길이
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_PASTE_CHARS = 200_000
@@ -289,6 +291,7 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             "content": link.content,
             "error": error,
             "lines": _pair_lines(link.content, translations, alignments),
+            "title_translation": translations.get(TITLE_INDEX),
             "translations_enabled": app.state.translator is not None,
             "target_lang": target_lang,
             "logged_in": request.state.user is not None,
@@ -327,6 +330,35 @@ async def translate_sentences(
             "alignments": {str(i): a for i, a in alignments.items() if i in result and a},
         }
     )
+
+
+@app.post("/links/{link_id}/title-translation", name="translate_title")
+async def translate_title(request: Request, link_id: str) -> JSONResponse:
+    """글 제목을 번역해서 돌려준다. 한 번 번역한 제목은 저장해 두고 다시 번역하지 않는다."""
+    link = await run_in_threadpool(store.get, link_id, owner_of(request))
+    if link is None or link.content is None:
+        return _json_error(404, "링크를 찾을 수 없어요.")
+    title = (link.content.title or "").strip()
+    if not title:
+        return _json_error(404, "제목이 없어요.")
+    translator = app.state.translator
+    if translator is None:
+        return _json_error(503, "번역 API 키가 설정되지 않았어요.")
+
+    target_lang = app.state.target_lang
+    if link.content.lang and link.content.lang == target_lang:
+        return JSONResponse({"translation": title})
+    saved = await run_in_threadpool(store.translations, link.id, target_lang)
+    if TITLE_INDEX in saved:
+        return JSONResponse({"translation": saved[TITLE_INDEX]})
+    try:
+        [result] = await translate_detailed(translator, [title], target_lang)
+    except TranslationError as exc:
+        return _json_error(502, str(exc))
+    await run_in_threadpool(
+        store.save_translations, link.id, target_lang, {TITLE_INDEX: result.text}
+    )
+    return JSONResponse({"translation": result.text})
 
 
 class AlignRequest(BaseModel):
