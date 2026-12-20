@@ -22,7 +22,7 @@ from app.extract import ExtractionError, extract_article, guess_lang, pick_lang
 from app.fetcher import FetchError, fetch_html
 from app.saved import SavedError, SavedSentenceStore
 from app.sentences import split_paragraphs
-from app.store import Content, Link, LinkStore
+from app.store import IMPORT_OWNER_PREFIX, Content, Link, LinkStore
 from app.translation import TranslationError, build_translator, translate_detailed
 from app.translation.azure import AzureTranslator
 from app.url_validation import InvalidUrlError, normalize_url
@@ -37,8 +37,6 @@ TITLE_INDEX = -1
 # 북마클릿으로 보낸 페이지 HTML 최대 크기, 붙여넣기 글 최대 길이
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_PASTE_CHARS = 200_000
-# 북마클릿으로 보낸 글은 이 주인으로 잠깐 두었다가, 쿠키가 붙는 다음 요청에서 진짜 주인에게 옮긴다.
-IMPORT_OWNER_PREFIX = "import:"
 IMPORT_CLAIM_TTL = timedelta(hours=1)
 
 app = FastAPI(title="한 줄 번역기")
@@ -93,6 +91,31 @@ saved_sentences = SavedSentenceStore(lambda: app.state.db)
 
 def _cookie_options(request: Request) -> dict:
     return {"httponly": True, "samesite": "lax", "secure": request.url.scheme == "https"}
+
+
+def _wants_html(request: Request) -> bool:
+    """브라우저가 주소로 연 페이지인지 (fetch로 부른 API가 아닌지)."""
+    return request.method == "GET" and "text/html" in request.headers.get("accept", "")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    """주소로 연 페이지의 오류는 한국어 안내 화면으로, API 오류는 UTF-8 JSON으로 보낸다.
+
+    charset이 없는 JSON은 사파리가 한글을 깨뜨려 보여준다.
+    """
+    if _wants_html(request):
+        message = exc.detail if isinstance(exc.detail, str) and exc.status_code < 500 else None
+        if exc.status_code == 404 and message in (None, "Not Found"):
+            message = "페이지를 찾을 수 없어요."
+        return templates.TemplateResponse(
+            request,
+            "error.html",
+            {"message": message or "문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."},
+            status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
+        )
+    return _json_error(exc.status_code, exc.detail, getattr(exc, "headers", None))
 
 
 @app.middleware("http")
@@ -253,9 +276,19 @@ async def claim_import(request: Request, token: str):
 
 @app.get("/links/{link_id}", response_class=HTMLResponse, name="link_detail")
 async def link_detail(request: Request, link_id: str) -> HTMLResponse:
-    link = await run_in_threadpool(store.get, link_id, owner_of(request))
+    owner = owner_of(request)
+    link = await run_in_threadpool(store.get, link_id, owner)
     if link is None:
-        raise HTTPException(status_code=404, detail="링크를 찾을 수 없어요.")
+        # 다른 브라우저(예: 카카오톡에서 연 글을 사파리로)에서 연 주소일 수 있다.
+        # 이미 복사해 둔 것이 있으면 그리로, 아니면 이 브라우저로 가져올지 묻는다.
+        # 링크 미리 보기 봇이 GET만으로 복사본을 만들지 않게 복사는 POST로 한다.
+        if copy_id := await run_in_threadpool(store.find_copy, link_id, owner):
+            return RedirectResponse(request.url_for("link_detail", link_id=copy_id))
+        if not await run_in_threadpool(store.exists, link_id):
+            raise HTTPException(status_code=404, detail="링크를 찾을 수 없어요.")
+        return templates.TemplateResponse(
+            request, "open_elsewhere.html", {"link_id": link_id}, status_code=200
+        )
 
     error = None
     if link.content is None:
@@ -298,6 +331,16 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             "saved": saved,
         },
     )
+
+
+@app.post("/links/{link_id}/copy", name="copy_link")
+async def copy_link(request: Request, link_id: str):
+    """다른 브라우저에서 연 글의 주소·본문을 이 브라우저(또는 계정)로 가져온다. 번역은 새로 한다."""
+    owner, visitor = _new_link_owner(request)
+    copy_id = await run_in_threadpool(store.copy, link_id, owner)
+    if copy_id is None:
+        raise HTTPException(status_code=404, detail="링크를 찾을 수 없어요.")
+    return _redirect_to_link(request, copy_id, visitor)
 
 
 class TranslateRequest(BaseModel):
@@ -737,8 +780,13 @@ def _start_session(request: Request, user) -> RedirectResponse:
     return response
 
 
-def _json_error(status: int, message: str) -> JSONResponse:
-    return JSONResponse({"detail": message}, status_code=status)
+def _json_error(status: int, message, headers: dict | None = None) -> JSONResponse:
+    return JSONResponse(
+        {"detail": message},
+        status_code=status,
+        headers=headers,
+        media_type="application/json; charset=utf-8",
+    )
 
 
 async def load_content(link: Link) -> Content:

@@ -17,6 +17,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.db import Database
 from app.models import LinkRecord, TranslationRecord
 
+# 북마클릿으로 보낸 글은 이 주인으로 잠깐 두었다가, 쿠키가 붙는 다음 요청에서 진짜 주인에게 옮긴다.
+IMPORT_OWNER_PREFIX = "import:"
+
 
 @dataclass
 class Content:
@@ -82,6 +85,48 @@ class LinkStore:
             if record is None or not secrets.compare_digest(record.owner, owner):
                 return None
             return _to_link(record)
+
+    def exists(self, link_id: str) -> bool:
+        """주인과 상관없이 링크가 있는지. 북마클릿 임시 글은 없는 것으로 본다."""
+        with self._get_db().session() as s:
+            record = s.get(LinkRecord, link_id)
+            return record is not None and not record.owner.startswith(IMPORT_OWNER_PREFIX)
+
+    def find_copy(self, source_id: str, owner: str | None) -> str | None:
+        """이 주인이 source_id에서 이미 복사해 둔 링크 id."""
+        if not owner:
+            return None
+        with self._get_db().session() as s:
+            return s.scalars(
+                select(LinkRecord.id).where(
+                    LinkRecord.copied_from == source_id, LinkRecord.owner == owner
+                )
+            ).first()
+
+    def copy(self, source_id: str, owner: str) -> str | None:
+        """다른 사람(다른 브라우저의 나)이 등록한 링크의 주소·본문을 owner의 새 링크로 복사한다.
+
+        번역은 복사하지 않는다 (사용자끼리 번역을 공유하지 않는다). 이미 복사해 둔 것이 있으면
+        그 id를 돌려준다. 원래 링크가 없으면 None.
+        """
+        if existing := self.find_copy(source_id, owner):
+            return existing
+        with self._get_db().session() as s:
+            source = s.get(LinkRecord, source_id)
+            if source is None or source.owner.startswith(IMPORT_OWNER_PREFIX):
+                return None
+            record = LinkRecord(
+                id=secrets.token_urlsafe(8),
+                url=source.url,
+                owner=owner,
+                title=source.title,
+                lang=source.lang,
+                paragraphs=source.paragraphs,
+                copied_from=source.id,
+            )
+            s.add(record)
+            s.commit()
+            return record.id
 
     def save_content(self, link_id: str, content: Content) -> None:
         with self._get_db().session() as s:

@@ -152,7 +152,10 @@ def test_account_links_are_hidden_after_logout():
     location = register_link(c)
     assert c.get(location).status_code == 200
     c.post("/logout")
-    assert c.get(location).status_code == 404
+    # 내용은 보이지 않고, 이 브라우저로 가져올지 묻는 화면만 나온다
+    res = c.get(location)
+    assert "이 브라우저에서 열기" in res.text
+    assert "example.com" not in res.text
 
 
 def test_other_account_cannot_see_my_links():
@@ -161,4 +164,6 @@ def test_other_account_cannot_see_my_links():
     location = register_link(me)
     other = new_client()
     signup(other, "other@example.com")
-    assert other.get(location).status_code == 404
+    res = other.get(location)
+    assert "이 브라우저에서 열기" in res.text
+    assert "https://example.com" not in res.text

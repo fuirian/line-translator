@@ -912,3 +912,23 @@ kbd {
   /* 마지막 문장이 아래 바에 가리지 않게 */
   .reader { padding-bottom: 56px; }
 }
+
+/* 다른 브라우저에서 연 글 안내, 오류 안내 화면 */
+.notice-page { max-width: 520px; margin: 0 auto; }
+.notice-page h1 { font-size: 1.3rem; margin: 0 0 12px; }
+.notice-page form { margin: 20px 0 12px; }
+
+.primary-button {
+  display: inline-block;
+  padding: 13px 20px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.primary-button:hover { background: var(--accent-hover); color: #fff; }

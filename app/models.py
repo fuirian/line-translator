@@ -45,6 +45,8 @@ class LinkRecord(Base):
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
     lang: Mapped[str | None] = mapped_column(String(16), nullable=True)
     paragraphs: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # 다른 브라우저에서 주소를 열어 복사해 온 링크면 원래 링크 id (번역은 복사하지 않는다).
+    copied_from: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
 
 
 class TranslationRecord(Base):
