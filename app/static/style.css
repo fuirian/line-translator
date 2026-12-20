@@ -333,7 +333,12 @@ span.original:focus-visible {
 }
 
 .vocab-popup p { margin: 0 0 6px; }
+.vocab-popup-word { font-size: 1.05rem; }
+.vocab-popup-senses { margin: 0 0 8px; padding: 0; list-style: none; }
+.vocab-popup-senses li { margin: 0 0 2px; }
 .vocab-popup-meaning { color: var(--accent); }
+.vocab-popup-pos { font-size: 0.8rem; color: var(--muted); }
+.vocab-popup-context { font-size: 0.85rem; }
 
 .vocab-save {
   margin-top: 4px;

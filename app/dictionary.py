@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import logging
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 import httpx
@@ -106,6 +107,16 @@ class AzureDictionary:
         return unique[:MAX_SENSES]
 
 
+# 드래그할 때마다 사전을 부르므로 찾은 뜻을 잠깐 기억해 둔다.
+# 단어 뜻은 번역본이 아니라서 사용자끼리 공유해도 된다.
+CACHE_SIZE = 5000
+_cache: OrderedDict[tuple[str, str | None, str], Meaning] = OrderedDict()
+
+
+def clear_cache() -> None:
+    _cache.clear()
+
+
 async def find_meaning(
     word: str,
     source_lang: str | None,
@@ -114,6 +125,25 @@ async def find_meaning(
     translator: Translator | None,
 ) -> Meaning:
     """사전 → 번역 순서로 뜻을 찾는다. 실패해도 예외 없이 빈 뜻을 돌려준다."""
+    key = (word, (source_lang or "").lower() or None, target_lang)
+    if key in _cache:
+        _cache.move_to_end(key)
+        return _cache[key]
+    meaning = await _find_meaning(word, source_lang, target_lang, dictionary, translator)
+    if meaning.senses:  # 실패한 결과는 기억하지 않는다 (한도 초과가 풀리면 다시 찾게)
+        _cache[key] = meaning
+        if len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
+    return meaning
+
+
+async def _find_meaning(
+    word: str,
+    source_lang: str | None,
+    target_lang: str,
+    dictionary: AzureDictionary | None,
+    translator: Translator | None,
+) -> Meaning:
     source = (source_lang or "").lower().split("-")[0] or None
     word = word.replace("’", "'")  # 굽은 따옴표(Australia’s)는 사전이 모른다
     if dictionary is not None and source:
