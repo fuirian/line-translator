@@ -149,7 +149,9 @@ def test_other_visitor_cannot_see_or_translate_my_link():
     location, api = _register()
     client.get(location)
     stranger = TestClient(app)  # 쿠키가 없는 다른 방문자
-    assert stranger.get(location).status_code == 404
+    page = stranger.get(location)
+    assert "이 브라우저에서 열기" in page.text
+    assert "quick brown fox" not in page.text
     assert stranger.post(api, json={"indices": [0]}).status_code == 404
 
 

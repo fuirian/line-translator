@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}{{ message }} · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="card notice-page" role="alert">
+  <h1>{{ message }}</h1>
+  <p class="muted">주소가 맞는지 확인해 주세요. 처음 화면에서 링크를 다시 넣거나 글을 붙여넣어 읽을 수 있어요.</p>
+  <a class="primary-button" href="{{ url_for('index') }}">처음 화면으로</a>
+</section>
+{% endblock %}

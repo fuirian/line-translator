@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}이 브라우저에서 열기 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="card notice-page">
+  <h1>이 브라우저에서 이어 읽을까요?</h1>
+  <p>다른 브라우저나 앱(예: 카카오톡)에서 연 글이에요. 번역한 글은 연 곳에만 저장돼서 여기서는 바로 볼 수 없어요.</p>
+  <p class="muted">아래 버튼을 누르면 같은 글을 이 브라우저로 가져와요. 번역은 여기서 새로 해요.</p>
+  <form method="post" action="{{ url_for('copy_link', link_id=link_id) }}">
+    <button type="submit" class="primary-button">이 브라우저에서 열기</button>
+  </form>
+  <p class="muted">회원이라면 <a href="{{ url_for('login') }}">로그인</a>하고 다시 열어도 돼요.</p>
+</section>
+{% endblock %}
