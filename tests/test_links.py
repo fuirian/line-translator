@@ -27,12 +27,12 @@ def test_register_valid_link_redirects_to_detail():
     assert "https://example.com/article" in detail.text
 
 
-
 def test_detail_shows_reading_progress():
     res = client.post("/links", data={"url": "https://example.com/article"}, follow_redirects=False)
     detail = client.get(res.headers["location"])
     assert "data-reading-progress" in detail.text
     assert "progress.js" in detail.text
+
 
 def test_register_invalid_link_shows_error():
     res = client.post("/links", data={"url": "ftp://example.com"})
