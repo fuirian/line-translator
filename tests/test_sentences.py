@@ -133,16 +133,35 @@ def test_menu_bar_and_my_page(fresh_db):
 
     vocab_page = c.get("/vocab").text
     assert 'class="active" aria-current="page">단어장' in vocab_page
-    assert 'class="active" aria-current="page">저장 문장' in c.get("/sentences").text
+    assert 'class="active" aria-current="page">저장한 문장' in c.get("/sentences").text
 
     me = c.get("/me").text
-    assert 'class="active" aria-current="page">마이페이지' in me
+    assert 'aria-current="page">마이페이지' in me
     assert "me@example.com" in me
+    # 아이디(이메일)는 상단에 띄우지 않는다.
+    assert "me@example.com" not in home
     assert '<span class="my-stat-number">1</span>' in me
 
 
-def test_guest_has_no_menu_and_my_page_needs_login():
+def test_guest_menu_and_my_page_needs_login():
     c = TestClient(app)
-    assert "main-menu" not in c.get("/").text
+    home = c.get("/").text
+    assert 'class="active" aria-current="page">웹 페이지 링크 번역' in home
+    assert 'href="http://testserver/sentences"' in home
+    # 단어장·마이페이지는 회원만 메뉴에 보인다.
+    assert 'href="http://testserver/vocab"' not in home
+    assert 'href="http://testserver/me"' not in home
     res = c.get("/me", follow_redirects=False)
     assert res.headers["location"] == "http://testserver/login"
+
+
+def test_text_tab_shows_paste_form():
+    c = TestClient(app)
+    home = c.get("/").text
+    assert "link-form" in home
+    assert "paste-text" not in home
+
+    text_tab = c.get("/?mode=text").text
+    assert 'class="active" aria-current="page">텍스트 직접 번역' in text_tab
+    assert 'id="paste-text"' in text_tab
+    assert "link-form" not in text_tab

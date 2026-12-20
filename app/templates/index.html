@@ -1,11 +1,28 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% set mode = 'text' if (request.query_params.get('mode') == 'text' or text_error) else 'link' %}
 <section class="hero">
-  <h1>읽고 싶은 페이지, 한 줄씩 번역해서 보세요</h1>
+  <h1>읽고 싶은 페이지,<br class="mobile-break"> 한 줄씩 번역해서 보세요</h1>
   <p class="lead">외국어 웹 페이지 링크를 붙여넣으면 원문과 번역을 한 문장씩 나란히 보여드려요. 가입하지 않아도 돼요.</p>
 
-  <form class="link-form" method="post" action="{{ url_for('register_link') }}" novalidate>
+  {% if mode == 'text' %}
+  <form class="paste-form hero-card" method="post" action="{{ url_for('paste_text') }}">
+    <label for="paste-title" class="visually-hidden">제목</label>
+    <input id="paste-title" name="title" type="text" placeholder="제목 (선택)" maxlength="200" value="{{ title }}">
+    <label for="paste-text" class="visually-hidden">본문</label>
+    <textarea id="paste-text" name="text" rows="8" placeholder="읽고 싶은 글을 붙여넣으세요" autofocus
+      {% if text_error %}aria-invalid="true" aria-describedby="text-error"{% endif %}>{{ text }}</textarea>
+    <button type="submit">번역해서 보기</button>
+  </form>
+  {% if text_error %}
+  <p id="text-error" class="error" role="alert">{{ text_error }}</p>
+  {% endif %}
+  <p class="muted alt-ways">
+    링크로 읽고 싶다면 <a href="{{ url_for('index') }}">웹 페이지 링크 번역</a>으로 가세요.
+  </p>
+  {% else %}
+  <form class="link-form hero-card" method="post" action="{{ url_for('register_link') }}" novalidate>
     <label for="url" class="visually-hidden">링크</label>
     <input
       id="url"
@@ -25,24 +42,47 @@
   {% if error %}
   <p id="url-error" class="error" role="alert">{{ error }}</p>
   {% endif %}
-
   <p class="muted alt-ways">
-    링크로 안 열리는 사이트(AO3 등)는 <a href="{{ url_for('bookmarklet') }}">북마클릿</a>으로 읽던 페이지를 바로 보내거나, 아래에 글을 붙여넣어 보세요.
+    링크로 안 열리는 사이트(AO3 등)는 <a href="{{ url_for('bookmarklet') }}">북마클릿</a>으로 읽던 페이지를 바로 보내거나,
+    <a href="{{ url_for('index') }}?mode=text">글을 붙여넣어</a> 보세요.
   </p>
+  {% endif %}
 
-  <details class="paste"{% if text_error %} open{% endif %}>
-    <summary>글 붙여넣어서 보기</summary>
-    <form class="paste-form" method="post" action="{{ url_for('paste_text') }}">
-      <label for="paste-title" class="visually-hidden">제목</label>
-      <input id="paste-title" name="title" type="text" placeholder="제목 (선택)" maxlength="200" value="{{ title }}">
-      <label for="paste-text" class="visually-hidden">본문</label>
-      <textarea id="paste-text" name="text" rows="8" placeholder="읽고 싶은 글을 붙여넣으세요"
-        {% if text_error %}aria-invalid="true" aria-describedby="text-error"{% endif %}>{{ text }}</textarea>
-      <button type="submit">번역해서 보기</button>
-    </form>
-    {% if text_error %}
-    <p id="text-error" class="error" role="alert">{{ text_error }}</p>
-    {% endif %}
-  </details>
+  <div class="preview card" aria-label="번역 화면 미리 보기">
+    <p class="preview-title">이렇게 읽어요</p>
+    <p class="muted preview-hint">문장을 누르면 번역이 나와요. 단어를 드래그하면 단어장에, ☆를 누르면 저장한 문장에 넣어요.</p>
+    <div class="preview-lines">
+      <div class="line" data-preview-line>
+        <span class="line-no">1</span>
+        <div class="line-body">
+          <span class="original" role="button" tabindex="0" aria-expanded="true" aria-controls="preview-t1">The rain had stopped by the time she reached the station.</span>
+          <p class="translated" id="preview-t1" lang="ko">그녀가 역에 도착했을 무렵 비는 그쳐 있었다.</p>
+        </div>
+        <span class="line-save" aria-hidden="true">☆</span>
+      </div>
+      <div class="line" data-preview-line>
+        <span class="line-no">2</span>
+        <div class="line-body">
+          <span class="original" role="button" tabindex="0" aria-expanded="true" aria-controls="preview-t2">She took out the letter and read it again, slowly.</span>
+          <p class="translated" id="preview-t2" lang="ko">그녀는 편지를 꺼내 천천히 다시 읽었다.</p>
+        </div>
+        <span class="line-save saved" aria-hidden="true">★</span>
+      </div>
+      <div class="line" data-preview-line>
+        <span class="line-no">3</span>
+        <div class="line-body">
+          <span class="original" role="button" tabindex="0" aria-expanded="false" aria-controls="preview-t3">Nothing about it made sense anymore.</span>
+          <p class="translated" id="preview-t3" lang="ko" hidden>그 무엇도 더는 말이 되지 않았다.</p>
+        </div>
+        <span class="line-save" aria-hidden="true">☆</span>
+      </div>
+    </div>
+  </div>
+
+  <img class="hero-art" src="{{ asset_url(request, 'landing.svg') }}" alt="" width="360" height="180">
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset_url(request, 'landing.js') }}" defer></script>
 {% endblock %}
