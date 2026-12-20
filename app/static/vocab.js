@@ -1,12 +1,13 @@
 // 원문에서 단어를 드래그해서 고르면
-// 1) 그 문장의 번역을 열고, 번역문에서 같은 뜻 부분을 블럭(<mark>)으로 표시한다 (Azure 단어 정렬).
-// 2) 고른 단어 옆에 "단어장에 저장" 버튼을 띄운다.
+// 1) 사전 뜻을 바로 보여준다 (POST /links/{id}/lookup, 저장하지 않아도, 비회원도).
+// 2) 그 문장의 번역을 열고, 번역문에서 같은 뜻 부분을 블럭(<mark>)으로 표시한다 (Azure 단어 정렬).
+// 3) "단어장에 저장" 버튼을 띄운다.
 // 저장과 권한 확인은 서버(POST /vocab)가 한다. 비회원에게는 가입 안내만 보여준다.
 (() => {
   const container = document.querySelector(".lines[data-vocab-url]");
   if (!container) return;
 
-  const { vocabUrl, vocabPage, linkId, signupUrl, loginUrl, alignUrl } = container.dataset;
+  const { vocabUrl, vocabPage, linkId, signupUrl, loginUrl, alignUrl, lookupUrl } = container.dataset;
   const loggedIn = container.dataset.loggedIn === "true";
   const MAX_WORD = 100;
 
@@ -17,7 +18,7 @@
   popup.hidden = true;
   document.body.appendChild(popup);
 
-  let current = null; // { key, word, line, start, end, rect, meaning }
+  let current = null; // { key, word, line, start, end, rect, meaning, inTranslation }
   let marked = null; // 블럭 표시한 번역문 요소
 
   function el(tag, text, attrs = {}) {
@@ -71,11 +72,37 @@
       .map((m) => ({ s0: +m[1], s1: +m[2], t0: +m[3], t1: +m[4] }));
   }
 
+  // Azure 정렬 번호는 글자가 아니라 UTF-8 바이트 위치다.
+  // 영어는 글자 = 바이트라 맞지만, 한글은 한 글자가 3바이트라 그대로 쓰면 엉뚱한 곳을 가리킨다.
+  const encoder = new TextEncoder();
+  const byteLength = (text) => encoder.encode(text).length;
+
+  // 바이트 위치 → 문자열 위치(JS 인덱스). 글자 중간 바이트도 그 글자를 가리킨다.
+  function byteIndex(text) {
+    const map = [];
+    let i = 0;
+    for (const ch of text) {
+      const n = byteLength(ch);
+      for (let k = 0; k < n; k++) map.push(i);
+      i += ch.length;
+    }
+    map.push(text.length);
+    return map;
+  }
+
   // 고른 원문 범위 [start, end)와 겹치는 번역문 범위들. 사이가 공백뿐이면 하나로 합친다.
-  function targetRanges(alignment, start, end, translated) {
+  function targetRanges(alignment, original, start, end, translated) {
+    const startByte = byteLength(original.slice(0, start));
+    const endByte = byteLength(original.slice(0, end));
+    const map = byteIndex(translated);
+    const last = map.length - 1;
     const ranges = parseAlignment(alignment)
-      .filter((a) => a.s0 < end && a.s1 >= start)
-      .map((a) => [a.t0, a.t1 + 1])
+      .filter((a) => a.s0 < endByte && a.s1 >= startByte && a.t1 < last)
+      .map((a) => {
+        const from = map[a.t0];
+        const to = map[a.t1];
+        return [from, to + (translated.codePointAt(to) > 0xffff ? 2 : 1)];
+      })
       .sort((a, b) => a[0] - b[0]);
     const merged = [];
     for (const [a, b] of ranges) {
@@ -126,7 +153,8 @@
     const translatedEl = pick.line.querySelector(".translated");
     await ensureAlignment(pick.line, translatedEl);
     const text = translatedEl.textContent;
-    const ranges = targetRanges(translatedEl.dataset.alignment, pick.start, pick.end, text);
+    const original = pick.line.querySelector(".original").textContent;
+    const ranges = targetRanges(translatedEl.dataset.alignment, original, pick.start, pick.end, text);
     if (!ranges.length) return "";
     markRanges(translatedEl, ranges);
     return ranges.map(([a, b]) => text.slice(a, b)).join(" … ");
@@ -158,8 +186,47 @@
   function wordHeader(pick) {
     const head = el("p", "", { class: "vocab-popup-word" });
     head.append(el("strong", pick.word));
-    if (pick.meaning) head.append(el("span", ` → ${pick.meaning}`, { class: "vocab-popup-meaning" }));
     return head;
+  }
+
+  // 사전 뜻: 품사별 한 줄씩 ("형제, 형 (명사)")
+  function meaningBlock(pick) {
+    if (pick.meaning === undefined) return el("p", "뜻 찾는 중…", { class: "muted" });
+    if (!pick.senses?.length) return el("p", "사전에서 뜻을 찾지 못했어요.", { class: "muted" });
+    const list = el("ul", "", { class: "vocab-popup-senses" });
+    const groups = new Map();
+    for (const sense of pick.senses) {
+      if (!groups.has(sense.pos)) groups.set(sense.pos, []);
+      groups.get(sense.pos).push(sense.text);
+    }
+    for (const [pos, texts] of groups) {
+      const item = el("li", texts.join(", "), { class: "vocab-popup-meaning" });
+      if (pos) item.append(el("span", ` ${pos}`, { class: "vocab-popup-pos" }));
+      list.append(item);
+    }
+    return list;
+  }
+
+  function translationHint(pick) {
+    if (!pick.inTranslation) return null;
+    const hint = el("p", "번역문에서: ", { class: "vocab-popup-context muted" });
+    hint.append(el("mark", pick.inTranslation, { class: "word-mark" }));
+    return hint;
+  }
+
+  function showPick(pick, ...extra) {
+    show(...[wordHeader(pick), meaningBlock(pick), translationHint(pick), ...extra].filter(Boolean));
+  }
+
+  async function lookup(pick) {
+    if (!lookupUrl) return { senses: [] };
+    const res = await fetch(lookupUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ word: pick.word }),
+    });
+    if (!res.ok) return { senses: [] };
+    return res.json();
   }
 
   function saveButton() {
@@ -184,28 +251,35 @@
     if (current?.key === pick.key) return;
     clearMarks();
     current = pick;
-    show(wordHeader(pick), el("p", "번역에서 찾는 중…", { class: "muted" }));
-    let meaning = "";
-    try {
-      meaning = await highlight(pick);
-    } catch {
-      meaning = "";
+    showPick(pick, saveButton());
+    // 사전 뜻과 번역문 표시를 함께 시작하고, 먼저 오는 것부터 보여준다.
+    const meaningDone = lookup(pick)
+      .catch(() => ({ senses: [] }))
+      .then((data) => {
+        pick.meaning = data.meaning || "";
+        pick.senses = data.senses || [];
+      });
+    const markDone = highlight(pick)
+      .catch(() => "")
+      .then((text) => {
+        pick.inTranslation = text;
+      });
+    for (const done of [meaningDone, markDone]) {
+      done.then(() => {
+        if (current === pick && !pick.saving) showPick(pick, saveButton());
+      });
     }
-    if (current !== pick) return; // 그사이 다른 단어를 골랐다
-    pick.meaning = meaning;
-    const hint =
-      meaning || !window.lineReader ? null : el("p", "번역에서 같은 뜻을 찾지 못했어요.", { class: "muted" });
-    show(...[wordHeader(pick), hint, saveButton()].filter(Boolean));
   }
 
   async function save() {
     const pick = current;
     if (!pick) return;
+    pick.saving = true; // 이제부터는 뜻이 늦게 와도 아래 안내를 덮지 않는다
     if (!loggedIn) {
-      show(wordHeader(pick), ...signupNotice());
+      showPick(pick, ...signupNotice());
       return;
     }
-    show(wordHeader(pick), el("p", "저장하는 중…", { class: "muted" }));
+    showPick(pick, el("p", "저장하는 중…", { class: "muted" }));
     try {
       const res = await fetch(vocabUrl, {
         method: "POST",
@@ -219,18 +293,18 @@
       const data = await res.json().catch(() => ({}));
       if (current !== pick) return;
       if (res.status === 401) {
-        show(wordHeader(pick), ...signupNotice(data.detail));
+        showPick(pick, ...signupNotice(data.detail));
         return;
       }
       if (!res.ok) throw new Error(data.detail || "단어장에 넣지 못했어요.");
-      show(
-        el("p", data.created ? "단어장에 저장했어요" : "이미 단어장에 있어요", { class: "muted" }),
-        wordHeader({ word: data.word }),
-        el("p", data.meaning || "뜻을 찾지 못했어요. 단어장에서 직접 적을 수 있어요."),
-        el("a", "단어장 보기", { href: vocabPage }),
-      );
+      const done = el("p", data.created ? "단어장에 저장했어요 · " : "이미 단어장에 있어요 · ", {
+        class: "muted",
+      });
+      done.append(el("a", "단어장 보기", { href: vocabPage }));
+      showPick(pick, done);
     } catch (err) {
-      if (current === pick) show(wordHeader(pick), el("p", err.message, { class: "error" }));
+      pick.saving = false;
+      if (current === pick) showPick(pick, el("p", err.message, { class: "error" }), saveButton());
     }
   }
 

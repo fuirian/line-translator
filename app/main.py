@@ -367,6 +367,40 @@ async def align_sentence(request: Request, link_id: str, body: AlignRequest) -> 
     return JSONResponse({"translation": result.text, "alignment": alignment})
 
 
+class LookupRequest(BaseModel):
+    word: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/links/{link_id}/lookup", name="lookup_word")
+async def lookup_word(request: Request, link_id: str, body: LookupRequest) -> JSONResponse:
+    """번역 화면에서 드래그한 단어의 사전 뜻. 단어장에 저장하지 않아도 보여준다 (비회원도).
+
+    원문 언어는 클라이언트 말을 믿지 않고 본인 링크에서 꺼낸다.
+    """
+    link = await run_in_threadpool(store.get, link_id, owner_of(request))
+    if link is None or link.content is None:
+        return _json_error(404, "링크를 찾을 수 없어요.")
+    try:
+        word = clean_word(body.word)
+    except VocabError as exc:
+        return _json_error(400, str(exc))
+    meaning = await find_meaning(
+        word,
+        link.content.lang,
+        app.state.target_lang,
+        app.state.dictionary,
+        app.state.translator,
+    )
+    return JSONResponse(
+        {
+            "word": word,
+            "meaning": meaning.as_text(),
+            "senses": [{"text": s.text, "pos": s.pos} for s in meaning.senses],
+            "source": meaning.source,
+        }
+    )
+
+
 # --- 단어장 (회원 전용) ---
 
 SIGNUP_REQUIRED = "가입하면 단어장을 쓸 수 있어요."

@@ -50,6 +50,16 @@ def fake_translator():
 
 
 @pytest.fixture(autouse=True)
+def clear_meaning_cache():
+    """단어 뜻 캐시가 다른 테스트에 새지 않게 비운다."""
+    from app.dictionary import clear_cache
+
+    clear_cache()
+    yield
+    clear_cache()
+
+
+@pytest.fixture(autouse=True)
 def no_aligner():
     """단어 정렬용 Azure 엔진은 기본으로 끈다. 필요한 테스트에서 가짜를 넣는다."""
     original = app.state.aligner

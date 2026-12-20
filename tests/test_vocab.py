@@ -293,3 +293,50 @@ async def test_find_meaning_tries_lowercase_for_sentence_start():
     meaning = await find_meaning("Teenagers", "en", "ko", dictionary, None)
     assert dictionary.calls == ["Teenagers", "teenagers"]
     assert meaning.source == "dictionary"
+
+
+# --- 드래그하면 바로 보는 사전 뜻 (저장 없이) ---
+
+
+def test_guest_can_look_up_word_without_saving(fresh_db, fake_dictionary):
+    c = TestClient(app)
+    link_id = open_link(c)
+    res = c.post(f"/links/{link_id}/lookup", json={"word": " Fox, "})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["word"] == "Fox"
+    assert data["senses"] == [{"text": "여우", "pos": "명사"}]
+    assert data["meaning"] == "여우 (명사)"
+    assert data["source"] == "dictionary"
+    assert fake_dictionary.calls[0] == ("Fox", "en", "ko")
+    with fresh_db.session() as s:
+        assert s.query(VocabWord).count() == 0
+
+
+def test_lookup_needs_own_link():
+    owner = TestClient(app)
+    link_id = open_link(owner)
+    res = TestClient(app).post(f"/links/{link_id}/lookup", json={"word": "fox"})
+    assert res.status_code == 404
+
+
+def test_lookup_result_is_reused_when_saving(fake_dictionary):
+    c = member()
+    link_id = open_link(c)
+    c.post(f"/links/{link_id}/lookup", json={"word": "fox"})
+    c.post("/vocab", json={"word": "fox", "link_id": link_id, "sentence_index": 0})
+    assert len(fake_dictionary.calls) == 1
+
+
+@pytest.mark.anyio
+async def test_failed_lookup_is_not_cached(fake_translator):
+    dictionary = FakeDictionary([])
+    assert (await find_meaning("zzz", "en", "ko", dictionary, None)).senses == []
+    dictionary.senses = [Sense("뜻")]
+    assert (await find_meaning("zzz", "en", "ko", dictionary, None)).senses == [Sense("뜻")]
+
+
+def test_reader_page_has_lookup_url():
+    c = TestClient(app)
+    link_id = open_link(c)
+    assert f"/links/{link_id}/lookup" in c.get(f"/links/{link_id}").text
