@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -146,7 +148,7 @@ def test_menu_bar_and_my_page(fresh_db):
 def test_guest_menu_and_my_page_needs_login():
     c = TestClient(app)
     home = c.get("/").text
-    assert 'class="active" aria-current="page">웹 페이지 링크 번역' in home
+    assert 'class="active" aria-current="page">번역<' in home
     assert 'href="http://testserver/sentences"' in home
     # 단어장·마이페이지는 회원만 메뉴에 보인다.
     assert 'href="http://testserver/vocab"' not in home
@@ -155,13 +157,23 @@ def test_guest_menu_and_my_page_needs_login():
     assert res.headers["location"] == "http://testserver/login"
 
 
-def test_text_tab_shows_paste_form():
+def _panel_tag(html: str, name: str) -> str:
+    return re.search(rf'<div id="panel-{name}"[^>]*>', html).group()
+
+
+def test_translate_page_has_link_and_text_panels():
+    """두 입력칸을 모두 보내고, 주소에 맞는 쪽만 보인다."""
     c = TestClient(app)
     home = c.get("/").text
-    assert "link-form" in home
-    assert "paste-text" not in home
+    assert "hidden" not in _panel_tag(home, "link")
+    assert "hidden" in _panel_tag(home, "text")
 
-    text_tab = c.get("/?mode=text").text
-    assert 'class="active" aria-current="page">텍스트 직접 번역' in text_tab
-    assert 'id="paste-text"' in text_tab
-    assert "link-form" not in text_tab
+    text_mode = c.get("/?mode=text").text
+    assert 'class="active" aria-current="page">번역<' in text_mode
+    assert "hidden" in _panel_tag(text_mode, "link")
+    assert "hidden" not in _panel_tag(text_mode, "text")
+
+    # 붙여넣기 오류는 텍스트 쪽을 연 채로 보여준다.
+    error = c.post("/texts", data={"text": " "}).text
+    assert "hidden" not in _panel_tag(error, "text")
+    assert "hidden" in _panel_tag(error, "link")

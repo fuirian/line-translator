@@ -12,16 +12,15 @@
       <img class="logo-icon" src="{{ asset_url(request, 'logo.svg') }}" alt="한 줄 번역기" width="161" height="44">
     </a>
     {% set path = request.url.path %}
-    {% set mode = request.query_params.get('mode') or ('text' if text_error else 'link') %}
-    {% set menu = [('index', '웹 페이지 링크 번역', 'link'), ('index', '텍스트 직접 번역', 'text'), ('sentences_page', '저장한 문장', None)] %}
+    {% set menu = [('index', '번역'), ('sentences_page', '저장한 문장')] %}
     {% if request.state.user %}
-    {% set menu = menu + [('vocab_page', '단어장', None)] %}
+    {% set menu = menu + [('vocab_page', '단어장')] %}
     {% endif %}
     <nav class="main-menu" aria-label="메뉴">
-      {% for name, label, tab in menu %}
+      {% for name, label in menu %}
       {% set href = url_for(name) %}
-      {% set active = path == href.path and (tab is none or tab == mode) %}
-      <a href="{{ href }}{% if tab == 'text' %}?mode=text{% endif %}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% set active = path == href.path %}
+      <a href="{{ href }}"{% if active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
     <nav class="account">

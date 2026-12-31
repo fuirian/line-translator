@@ -112,7 +112,7 @@ def test_bookmarklet_page_posts_to_import():
     # 단축키가 안 될 때 메뉴로 즐겨찾기 바를 켜는 방법도 안내한다.
     assert "북마크바 표시" in res.text
     # 글 붙여넣기 안내는 링크 입력이 아니라 붙여넣기 화면으로 간다.
-    assert '/?mode=text">텍스트 직접 번역</a>에' in res.text
+    assert '/?mode=text">번역 화면의 텍스트 칸</a>에' in res.text
 
 
 @pytest.mark.parametrize("path", ["/bookmarklet", "/links/abc", "/"])
