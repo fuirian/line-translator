@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -21,6 +21,7 @@ from app.db import Database
 from app.dictionary import AzureDictionary, find_meaning
 from app.extract import ExtractionError, extract_article, guess_lang, pick_lang
 from app.fetcher import FetchError, fetch_html
+from app.library import LibraryError, LibraryStore
 from app.saved import SavedError, SavedSentenceStore
 from app.sentences import split_paragraphs
 from app.store import IMPORT_OWNER_PREFIX, Content, Link, LinkStore
@@ -66,6 +67,22 @@ def asset_url(request: Request, path: str) -> str:
 
 
 templates.env.globals["asset_url"] = asset_url
+KST = timezone(timedelta(hours=9))
+
+
+def kst_date(value: datetime) -> str:
+    """한국 날짜. SQLite는 시간대를 저장하지 않아서 UTC로 본다."""
+    local = (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(KST)
+    return f"{local.year}년 {local.month}월 {local.day}일"
+
+
+def host(url: str) -> str:
+    """출처로 보여줄 사이트 이름."""
+    return (urlsplit(url).hostname or url).removeprefix("www.")
+
+
+templates.env.filters["kst_date"] = kst_date
+templates.env.filters["host"] = host
 settings = get_settings()
 # 테스트에서 바꿔 끼울 수 있게 앱 상태에 둔다.
 app.state.fetch_html = fetch_html
@@ -88,6 +105,7 @@ app.state.db.migrate()
 store = LinkStore(lambda: app.state.db)
 vocab = VocabStore(lambda: app.state.db)
 saved_sentences = SavedSentenceStore(lambda: app.state.db)
+library = LibraryStore(lambda: app.state.db)
 
 
 def _cookie_options(request: Request) -> dict:
@@ -331,6 +349,9 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
         if user and link.content
         else set()
     )
+    library_item = (
+        await run_in_threadpool(library.find, user.id, link.id) if user and link.content else None
+    )
     return templates.TemplateResponse(
         request,
         "link_detail.html",
@@ -344,6 +365,7 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             "target_lang": target_lang,
             "logged_in": request.state.user is not None,
             "saved": saved,
+            "library_item": library_item,
         },
     )
 
@@ -616,6 +638,86 @@ def vocab_delete(request: Request, word_id: int, q: str = Form(""), page: int = 
 
 def _back_to_vocab(request: Request, q: str, page: int) -> RedirectResponse:
     url = request.url_for("vocab_page").include_query_params(q=q, page=page)
+    return RedirectResponse(url, status_code=303)
+
+
+# --- 라이브러리 (회원 전용): 저장한 글과 이어 읽기 ---
+
+SIGNUP_REQUIRED_LIBRARY = "가입하면 글을 라이브러리에 모아둘 수 있어요."
+
+
+class PositionRequest(BaseModel):
+    position: int = Field(ge=0, le=1_000_000)
+
+
+def _library_signup_required(request: Request) -> JSONResponse:
+    return JSONResponse(
+        {"detail": SIGNUP_REQUIRED_LIBRARY, "signup_url": str(request.url_for("signup"))},
+        status_code=401,
+    )
+
+
+@app.get("/library", response_class=HTMLResponse, name="library_page")
+def library_page(request: Request, page: int = 1):
+    user = request.state.user
+    result = library.list(user.id, page) if user is not None else None
+    return templates.TemplateResponse(request, "library.html", {"page": result})
+
+
+@app.post("/library/{link_id}", name="library_item")
+def library_add(request: Request, link_id: str, body: PositionRequest) -> JSONResponse:
+    """읽던 글을 라이브러리에 저장한다. 지금 읽는 문장도 함께 기록한다. 본인 링크만."""
+    user = request.state.user
+    if user is None:
+        return _library_signup_required(request)
+    link = store.get(link_id, f"user:{user.id}")
+    if link is None or link.content is None:
+        return _json_error(404, "링크를 찾을 수 없어요.")
+    count = link.content.sentence_count
+    if body.position >= count:
+        return _json_error(400, "잘못된 문장 번호예요.")
+    try:
+        created = library.add(user.id, link.id, body.position, count)
+    except LibraryError as exc:
+        return _json_error(400, str(exc))
+    item = library.find(user.id, link.id)
+    position = item.position if item else body.position
+    return JSONResponse(
+        {"saved": True, "created": created, "position": position},
+        status_code=201 if created else 200,
+    )
+
+
+@app.delete("/library/{link_id}")
+def library_remove(request: Request, link_id: str) -> JSONResponse:
+    """번역 화면에서 라이브러리 저장을 취소한다. 이미 빠져 있어도 성공이다."""
+    user = request.state.user
+    if user is None:
+        return _library_signup_required(request)
+    library.delete(user.id, link_id)
+    return JSONResponse({"saved": False})
+
+
+@app.put("/library/{link_id}/position", name="library_position")
+def library_position(request: Request, link_id: str, body: PositionRequest) -> JSONResponse:
+    """마지막으로 읽은 문장을 기록한다. 라이브러리에 저장한 글만."""
+    user = request.state.user
+    if user is None:
+        return _library_signup_required(request)
+    if not library.set_position(user.id, link_id, body.position):
+        return _json_error(404, "라이브러리에 없는 글이에요.")
+    return JSONResponse({"position": body.position})
+
+
+@app.post("/library/{link_id}/delete", name="library_delete")
+def library_delete(request: Request, link_id: str, page: int = Form(1)):
+    """라이브러리 화면의 "목록에서 빼기"."""
+    user = request.state.user
+    if user is None:
+        return RedirectResponse(request.url_for("login"), status_code=303)
+    if not library.delete(user.id, link_id):
+        raise HTTPException(status_code=404, detail="라이브러리에 없는 글이에요.")
+    url = request.url_for("library_page").include_query_params(page=page)
     return RedirectResponse(url, status_code=303)
 
 

@@ -964,3 +964,80 @@ kbd {
 }
 
 .primary-button:hover { background: var(--accent-hover); color: #fff; }
+
+/* --- 라이브러리 --- */
+
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.title-row > h1,
+.title-row > .title-line { flex: 1; min-width: 0; margin: 0; }
+
+.library-save {
+  flex: none;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1.5px solid var(--text);
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.library-save:hover { background: var(--bg); }
+.library-save[aria-pressed="true"] { color: #fff; background: var(--text); }
+.library-save:disabled { opacity: 0.6; cursor: wait; }
+
+.library-link {
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.library-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* 카드의 빈 곳을 눌러도 글이 열리게 링크를 카드 전체로 넓힌다 */
+.library-item { position: relative; }
+.library-item:hover { border-color: #c4c4c8; }
+.library-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.library-item .vocab-actions { width: fit-content; position: relative; z-index: 1; }
+
+.library-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.library-source { overflow-wrap: anywhere; }
+
+.library-progress { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.library-progress .progress-track { flex: 1; max-width: 240px; }
+.library-progress .muted { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+
+.resume-notice {
+  position: fixed;
+  z-index: 10;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  padding: 10px 18px;
+  font-size: 0.9rem;
+  color: #fff;
+  background: var(--text);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.resume-notice .link-button { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 520px) {
+  .title-row { flex-direction: column; align-items: stretch; }
+  .library-save { align-self: flex-start; }
+}

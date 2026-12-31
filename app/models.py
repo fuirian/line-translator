@@ -107,3 +107,20 @@ class SavedSentence(Base):
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class LibraryItem(Base):
+    """회원이 라이브러리에 저장한 글과 마지막으로 읽은 문장. 같은 글은 한 번만."""
+
+    __tablename__ = "library_items"
+    __table_args__ = (UniqueConstraint("user_id", "link_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    link_id: Mapped[str] = mapped_column(String(32), ForeignKey("links.id", ondelete="CASCADE"))
+    # 마지막으로 읽은 문장 번호 (0부터)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    # 목록에서 "N / 전체"를 보여줄 때 긴 본문을 읽지 않으려고 저장할 때 세어 둔다.
+    sentence_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

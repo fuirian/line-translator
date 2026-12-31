@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}라이브러리 · 한 줄 번역기{% endblock %}
+
+{% block content %}
+<section class="vocab">
+  <h1>라이브러리</h1>
+  {% if page is none %}
+  <div class="card notice">
+    <p>가입하면 읽던 글을 라이브러리에 모아둘 수 있어요.</p>
+    <p class="muted">번역 화면에서 "라이브러리에 저장"을 누르면 여기에 모이고, 읽던 문장부터 이어서 볼 수 있어요.</p>
+    <a href="{{ url_for('signup') }}">회원가입</a> · <a href="{{ url_for('login') }}">로그인</a>
+  </div>
+  {% else %}
+  <p class="muted">글 {{ page.total }}개</p>
+
+  {% if not page.items %}
+  <div class="card notice">
+    <p>아직 저장한 글이 없어요.</p>
+    <p class="muted">번역 화면에서 제목 옆 "라이브러리에 저장"을 눌러 보세요.</p>
+  </div>
+  {% endif %}
+
+  <ul class="vocab-list">
+    {% for item in page.items %}
+    <li class="vocab-item card library-item">
+      <a class="library-link" href="{{ url_for('link_detail', link_id=item.link_id) }}">{{ item.title or "제목 없음" }}</a>
+      <p class="muted library-meta">
+        <span class="library-source">{{ item.url | host if item.url else "붙여넣은 글" }}</span>
+        <span>{{ item.created_at | kst_date }} 저장</span>
+      </p>
+      <div class="library-progress">
+        <div class="progress-track"><div class="progress-bar" style="width: {{ item.percent }}%"></div></div>
+        <span class="muted">{{ item.position + 1 }} / {{ item.sentence_count }} 문장</span>
+      </div>
+      <div class="vocab-actions">
+        {% if item.url %}
+        <a class="secondary" href="{{ item.url }}" target="_blank" rel="noopener noreferrer nofollow">출처</a>
+        {% endif %}
+        <form method="post" action="{{ url_for('library_delete', link_id=item.link_id) }}">
+          <input type="hidden" name="page" value="{{ page.page }}">
+          <button type="submit" class="link-button">목록에서 빼기</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+
+  {% if page.pages > 1 %}
+  <nav class="pager" aria-label="페이지">
+    {% if page.page > 1 %}
+    <a href="{{ url_for('library_page').include_query_params(page=page.page - 1) }}">이전</a>
+    {% endif %}
+    <span class="muted">{{ page.page }} / {{ page.pages }}</span>
+    {% if page.page < page.pages %}
+    <a href="{{ url_for('library_page').include_query_params(page=page.page + 1) }}">다음</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}
