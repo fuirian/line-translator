@@ -11,6 +11,13 @@
     한 번만 설치하면 계속 쓸 수 있어요.
   </p>
 
+  {% if own_page %}
+  <div class="card notice" role="status">
+    <p>버튼은 잘 설치됐어요. 그런데 여기는 한 줄 번역기 화면이라 번역할 글이 없어요.</p>
+    <p class="muted">읽고 싶은 글(예: AO3 작품 페이지)을 연 다음, 그 페이지에서 즐겨찾기의 <strong>한 줄 번역</strong>을 눌러 주세요.</p>
+  </div>
+  {% endif %}
+
   <div class="card">
     <h2>컴퓨터에서 설치하기</h2>
 
@@ -24,8 +31,9 @@
     <p class="muted">단축키 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (Mac은 <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>)로도 켤 수 있어요. 삼성 노트북처럼 이 단축키에 다른 프로그램(빅스비 등)이 열리면 위의 메뉴 방법을 쓰세요.</p>
 
     <h3>2단계. 버튼을 즐겨찾기 바로 끌어다 놓기</h3>
-    <p>아래 파란 버튼을 마우스로 꾹 누른 채 즐겨찾기 바 위로 끌고 가서 놓으세요. 버튼을 그냥 클릭하면 아무 일도 안 일어나요.</p>
-    <p><a class="bookmarklet-button" href="{{ code }}">한 줄 번역</a></p>
+    <p>아래 파란 버튼을 마우스로 꾹 누른 채 즐겨찾기 바 위로 끌고 가서 놓으세요. 여기서는 클릭하지 말고 끌어다 놓기만 하면 돼요.</p>
+    <p><a class="bookmarklet-button" href="{{ code }}" data-bookmarklet>한 줄 번역</a></p>
+    <p class="bookmarklet-hint" role="status" data-bookmarklet-hint></p>
     <details>
       <summary>끌어다 놓기가 안 되면</summary>
       <ol>
@@ -66,13 +74,20 @@
   <ul class="muted">
     <li>AO3에서 여러 챕터를 한 번에 읽으려면 작품 위쪽 <strong>Entire Work</strong>를 누른 다음 보내세요.</li>
     <li>보낸 글은 링크로 등록한 글처럼 나만 볼 수 있어요.</li>
-    <li>북마클릿이 번거로우면 <a href="{{ url_for('index') }}">첫 화면</a>의 <strong>글 붙여넣어서 보기</strong>에 글을 붙여넣어도 돼요.</li>
+    <li>북마클릿이 번거로우면 <a href="{{ url_for('index') }}?mode=text">텍스트 직접 번역</a>에 글을 붙여넣어도 돼요.</li>
   </ul>
 </section>
 {% endblock %}
 
 {% block scripts %}
 <script>
+  // 이 버튼은 즐겨찾기 바로 끌어다 놓는 용도다. 클릭하면 이 안내 페이지가 번역으로 보내지므로 막는다.
+  document.querySelector("[data-bookmarklet]").addEventListener("click", (event) => {
+    event.preventDefault();
+    document.querySelector("[data-bookmarklet-hint]").textContent =
+      "클릭하지 말고, 버튼을 꾹 누른 채 즐겨찾기 바로 끌어다 놓아 주세요.";
+  });
+
   document.querySelector("[data-copy-code]").addEventListener("click", async (event) => {
     const code = document.querySelector(".bookmarklet-code");
     code.select();

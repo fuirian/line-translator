@@ -5,6 +5,7 @@ import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -229,8 +230,18 @@ def bookmarklet_code(request: Request) -> str:
 @app.get("/bookmarklet", response_class=HTMLResponse, name="bookmarklet")
 def bookmarklet_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(
-        request, "bookmarklet.html", {"code": bookmarklet_code(request)}
+        request,
+        "bookmarklet.html",
+        {"code": bookmarklet_code(request), "own_page": "own_page" in request.query_params},
     )
+
+
+def _is_own_page(request: Request, url: str) -> bool:
+    """우리 사이트의 페이지 주소인지."""
+    try:
+        return urlsplit(url.strip()).netloc.lower() == request.url.netloc.lower()
+    except ValueError:
+        return False
 
 
 @app.post("/import", response_class=HTMLResponse, name="import_page")
@@ -248,6 +259,10 @@ async def import_page(request: Request):
     url, html = form.get("url"), form.get("html")
     if not isinstance(url, str) or not isinstance(html, str) or not html.strip():
         return _index(request, status_code=400, error="페이지 내용을 받지 못했어요.")
+    if _is_own_page(request, url):
+        # 설치 안내나 번역 화면에서 누른 것. 우리 화면을 번역하지 않고 쓰는 방법을 알려준다.
+        guide = request.url_for("bookmarklet").include_query_params(own_page=1)
+        return RedirectResponse(guide, status_code=303)
     try:
         normalized = normalize_url(url)
     except InvalidUrlError as exc:

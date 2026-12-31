@@ -111,6 +111,20 @@ def test_bookmarklet_page_posts_to_import():
     assert "http://testserver/import" in res.text
     # 단축키가 안 될 때 메뉴로 즐겨찾기 바를 켜는 방법도 안내한다.
     assert "북마크바 표시" in res.text
+    # 글 붙여넣기 안내는 링크 입력이 아니라 붙여넣기 화면으로 간다.
+    assert '/?mode=text">텍스트 직접 번역</a>에' in res.text
+
+
+@pytest.mark.parametrize("path", ["/bookmarklet", "/links/abc", "/"])
+def test_import_of_own_page_shows_guide_instead(path):
+    c = TestClient(app)
+    res = _import(c, url="http://testserver" + path)
+    assert res.status_code == 303
+    assert res.headers["location"] == "http://testserver/bookmarklet?own_page=1"
+    with app.state.db.session() as s:
+        assert s.query(LinkRecord).count() == 0
+    assert "번역할 글이 없어요" in c.get(res.headers["location"]).text
+    assert "번역할 글이 없어요" not in c.get("/bookmarklet").text
 
 
 def test_paste_text_shows_sentences():
@@ -161,5 +175,6 @@ def test_blocked_error_page_suggests_bookmarklet():
         c = TestClient(app)
         res = c.post("/links", data={"url": "https://example.com/a"})
         assert "/bookmarklet" in res.text
+        assert '/?mode=text">글을 붙여넣어</a>' in res.text
     finally:
         app.state.fetch_html = original
