@@ -109,6 +109,16 @@ def test_list_search_note_delete_and_back_link():
     c.post(f"/sentences/{first}/edit", data={"note": "좋은 표현"})
     assert "좋은 표현" in c.get("/sentences", params={"q": "좋은"}).text
 
+    # "메모 있음" 필터: 메모를 쓴 문장만, 삭제·수정 뒤에도 필터를 유지한다
+    memo = c.get("/sentences", params={"memo": 1}).text
+    assert "문장 1개" in memo and "좋은 표현" in memo and 'name="memo" value="1"' in memo
+    assert "문장 0개" in c.get("/sentences", params={"memo": 1, "q": "없는말"}).text
+    res = c.post(
+        f"/sentences/{first}/edit", data={"note": " ", "memo": "1"}, follow_redirects=False
+    )
+    assert "memo=1" in res.headers["location"]
+    assert "메모가 있는 문장이 없어요" in c.get("/sentences", params={"memo": 1}).text
+
     assert c.post(f"/sentences/{first}/delete", follow_redirects=False).status_code == 303
     assert "문장 1개" in c.get("/sentences").text
 

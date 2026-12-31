@@ -87,8 +87,10 @@ class SavedSentenceStore:
         with self._get_db().session() as s:
             return s.scalar(select(func.count()).where(SavedSentence.user_id == user_id)) or 0
 
-    def list(self, user_id: int, query: str = "", page: int = 1) -> Page:
+    def list(self, user_id: int, query: str = "", page: int = 1, memo: bool = False) -> Page:
         conditions = [SavedSentence.user_id == user_id]
+        if memo:  # 메모를 쓴 것만
+            conditions.append(SavedSentence.note != "")
         query = query.strip()
         if query:
             pattern = f"%{_escape_like(query.lower())}%"

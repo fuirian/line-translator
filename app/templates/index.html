@@ -3,6 +3,7 @@
 {% block content %}
 {% set mode = 'text' if (request.query_params.get('mode') == 'text' or text_error) else 'link' %}
 <section class="hero">
+  <div class="hero-main">
   <h1>읽고 싶은 페이지,<br class="mobile-break"> 한 줄씩 번역해서 보세요</h1>
   <p class="lead">외국어 웹 페이지 링크를 붙여넣으면 원문과 번역을 한 문장씩 나란히 보여드려요. 가입하지 않아도 돼요.</p>
 
@@ -51,6 +52,8 @@
     {% if text_error %}
     <p id="text-error" class="error" role="alert">{{ text_error }}</p>
     {% endif %}
+  </div>
+
   </div>
 
   <div class="preview card" aria-label="번역 화면 미리 보기">
