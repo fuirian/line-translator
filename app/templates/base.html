@@ -9,8 +9,7 @@
 <body>
   <header class="site-header">
     <a class="logo" href="{{ url_for('index') }}">
-      <img class="logo-icon" src="{{ asset_url(request, 'logo.svg') }}" alt="" width="20" height="20">
-      <span>한 줄 번역기</span>
+      <img class="logo-icon" src="{{ asset_url(request, 'logo.svg') }}" alt="한 줄 번역기" width="161" height="44">
     </a>
     {% set path = request.url.path %}
     {% set mode = request.query_params.get('mode') or ('text' if text_error else 'link') %}
