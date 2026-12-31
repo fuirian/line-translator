@@ -614,6 +614,37 @@ kbd {
 .hero .lead { margin-bottom: 28px; }
 .mobile-break { display: none; }
 
+/* 링크 / 텍스트 전환 */
+.mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 4px;
+  background: #efefec;
+  border-radius: 10px;
+}
+
+.mode-switch a {
+  -webkit-tap-highlight-color: transparent;
+  min-width: 88px;
+  padding: 6px 16px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 7px;
+}
+
+.mode-switch a:hover { color: var(--text); }
+.mode-switch a:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.mode-switch a[aria-selected="true"] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+
+.hero .paste-form { margin-top: 0; }
+
 .hero-card {
   padding: 8px;
   background: var(--surface);
