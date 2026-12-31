@@ -134,3 +134,20 @@ class SavedSentenceStore:
             )
             s.commit()
             return bool(result.rowcount)
+
+    def unsave(self, user_id: int, link_id: str, sentence_index: int, with_note: bool) -> bool:
+        """번역 화면에서 저장을 취소한다. 메모가 있어서 남겨 뒀으면 False.
+
+        with_note가 False면 메모가 없는 문장만 지운다. 이미 지워진 문장이면 True.
+        """
+        conditions = [
+            SavedSentence.user_id == user_id,
+            SavedSentence.link_id == link_id,
+            SavedSentence.sentence_index == sentence_index,
+        ]
+        if not with_note:
+            conditions.append(SavedSentence.note == "")
+        with self._get_db().session() as s:
+            s.execute(delete(SavedSentence).where(*conditions))
+            s.commit()
+        return self.find(user_id, link_id, sentence_index) is None

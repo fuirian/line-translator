@@ -93,6 +93,39 @@ def test_reader_marks_saved_sentences():
     assert 'class="line-save saved" aria-pressed="true"' in page
 
 
+def test_unsave_from_reader_asks_only_when_note_exists():
+    c = member()
+    link_id = open_link(c)
+    body = {"link_id": link_id, "sentence_index": 1}
+    c.post("/sentences", json=body)
+    c.post("/sentences", json={**body, "sentence_index": 3})
+
+    # 메모가 없으면 바로 취소, 이미 취소했어도 성공. 다른 문장은 그대로
+    assert c.delete("/sentences", params=body).json() == {"saved": False}
+    assert c.delete("/sentences", params=body).status_code == 200
+    assert "문장 1개" in c.get("/sentences").text
+    assert c.get(f"/links/{link_id}").text.count("line-save saved") == 1
+
+    # 메모가 있으면 확인하기 전에는 지우지 않는다
+    sid = c.post("/sentences", json=body).json()["id"]
+    c.post(f"/sentences/{sid}/edit", data={"note": "좋은 표현"})
+    res = c.delete("/sentences", params=body)
+    assert res.status_code == 409 and "메모" in res.json()["detail"]
+    assert "좋은 표현" in c.get("/sentences").text
+    assert c.delete("/sentences", params={**body, "with_note": True}).status_code == 200
+    assert "좋은 표현" not in c.get("/sentences").text
+
+
+def test_unsave_is_members_own_only():
+    a = member("a@example.com")
+    link_id = open_link(a)
+    body = {"link_id": link_id, "sentence_index": 1}
+    a.post("/sentences", json=body)
+    assert TestClient(app).delete("/sentences", params=body).status_code == 401
+    member("b@example.com").delete("/sentences", params={**body, "with_note": True})
+    assert "문장 1개" in a.get("/sentences").text
+
+
 def test_list_search_note_delete_and_back_link():
     c = member()
     link_id = open_link(c)
