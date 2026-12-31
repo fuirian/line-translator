@@ -10,11 +10,13 @@ import httpx
 
 from app.translation.base import (
     COOLDOWN_AUTH,
-    COOLDOWN_QUOTA,
+    COOLDOWN_RATE_LIMIT,
     HttpTranslator,
+    QuotaExceededError,
     TranslationError,
     common_error,
 )
+from app.usage import Meter
 
 URL = "https://translation.googleapis.com/language/translate/v2"
 
@@ -24,8 +26,10 @@ class GoogleTranslator(HttpTranslator):
     max_texts = 100
     max_chars = 5_000
 
-    def __init__(self, api_key: str, client: httpx.AsyncClient | None = None) -> None:
-        super().__init__(client)
+    def __init__(
+        self, api_key: str, client: httpx.AsyncClient | None = None, meter: Meter | None = None
+    ) -> None:
+        super().__init__(client, meter)
         self._api_key = api_key
 
     async def send(self, client, texts, target_lang, source_lang):
@@ -40,8 +44,12 @@ class GoogleTranslator(HttpTranslator):
 
     def error_for(self, res):
         reason = _error_reason(res)
-        if reason in {"dailyLimitExceeded", "quotaExceeded", "userRateLimitExceeded"}:
-            return TranslationError("Google 번역 한도를 다 썼어요.", COOLDOWN_QUOTA)
+        if reason in {"dailyLimitExceeded", "quotaExceeded"}:
+            return QuotaExceededError("Google 번역 한도를 다 썼어요.")
+        if reason == "userRateLimitExceeded":
+            return TranslationError(
+                "번역 요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.", COOLDOWN_RATE_LIMIT
+            )
         if res.status_code == 400 and reason in {"keyInvalid", "badRequest"}:
             if "API key" in res.text:
                 return TranslationError("번역 API 키가 올바르지 않아요.", COOLDOWN_AUTH)

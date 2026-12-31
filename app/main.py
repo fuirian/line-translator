@@ -29,6 +29,7 @@ from app.store import IMPORT_OWNER_PREFIX, Content, Link, LinkStore
 from app.translation import TranslationError, build_translator, translate_detailed
 from app.translation.azure import AzureTranslator
 from app.url_validation import InvalidUrlError, normalize_url
+from app.usage import UsageStore
 from app.vocab import VocabError, VocabStore, clean_word
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -88,28 +89,43 @@ templates.env.tests["speakable"] = is_speakable
 settings = get_settings()
 # 테스트에서 바꿔 끼울 수 있게 앱 상태에 둔다.
 app.state.fetch_html = fetch_html
-app.state.translator = build_translator(settings)
+# 엔진별 이번 달 사용량 (무료 한도 알림용)
+usage = UsageStore(lambda: app.state.db)
+app.state.translator = build_translator(settings, usage)
 app.state.target_lang = settings.target_lang
 # 단어 정렬(원문 단어 ↔ 번역문 위치)은 Azure만 준다. 정렬 없는 예전 번역을 다시 번역할 때 쓴다.
 app.state.aligner = (
-    AzureTranslator(settings.azure_translator_key, settings.azure_translator_region)
+    AzureTranslator(settings.azure_translator_key, settings.azure_translator_region, meter=usage)
     if settings.azure_translator_key
     else None
 )
 # 단어 뜻 사전 조회는 Azure 키가 있을 때만 (없으면 번역 엔진으로 단어를 번역한다)
 app.state.dictionary = (
-    AzureDictionary(settings.azure_translator_key, settings.azure_translator_region)
+    AzureDictionary(settings.azure_translator_key, settings.azure_translator_region, meter=usage)
     if settings.azure_translator_key
     else None
 )
 # 읽어주기(유료 회원)는 음성 키와 지역이 모두 있을 때만 켠다
 app.state.speaker = (
-    AzureSpeaker(settings.azure_speech_key, settings.azure_speech_region)
+    AzureSpeaker(settings.azure_speech_key, settings.azure_speech_region, meter=usage)
     if settings.azure_speech_key and settings.azure_speech_region
     else None
 )
 # 관리자: 결제 없이 유료 기능을 모두 쓴다
 app.state.admin_emails = settings.admin_emails
+# 정기 확인이 /status/quota를 읽을 때 쓰는 토큰의 SHA-256 (토큰 자체는 서버에도 두지 않는다)
+app.state.quota_token_sha256 = settings.quota_token_sha256
+# 키가 있어서 한도를 지켜볼 엔진
+app.state.metered_engines = [
+    name
+    for name, key in (
+        ("azure", settings.azure_translator_key),
+        ("deepl", settings.deepl_api_key),
+        ("google", settings.google_translate_api_key),
+        ("speech", settings.azure_speech_key and settings.azure_speech_region),
+    )
+    if key
+]
 app.state.db = Database(settings.database_url)
 app.state.db.migrate()
 store = LinkStore(lambda: app.state.db)
@@ -167,6 +183,26 @@ def owner_of(request: Request) -> str | None:
 def healthz() -> dict:
     """배포 서비스(Render)의 상태 확인용. DB를 건드리지 않아서 Neon을 깨우지 않는다."""
     return {"status": "ok"}
+
+
+@app.get("/status/quota", include_in_schema=False)
+def quota_status(request: Request) -> dict:
+    """엔진별 이번 달 무료 한도 상태. 정기 확인이 읽고 80%·소진 때 관리자에게 알린다.
+
+    관리자로 로그인했거나 `Authorization: Bearer <토큰>`이 맞아야 하고, 아니면 없는 페이지로 보인다.
+    """
+    if not is_admin(request.state.user) and not _has_quota_token(request):
+        raise HTTPException(status_code=404)
+    return {"month": usage.month(), "engines": usage.snapshot(app.state.metered_engines)}
+
+
+def _has_quota_token(request: Request) -> bool:
+    expected = app.state.quota_token_sha256
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if not expected or scheme.lower() != "bearer" or not token:
+        return False
+    actual = hashlib.sha256(token.strip().encode()).hexdigest()
+    return secrets.compare_digest(actual, expected.lower())
 
 
 def _index(request: Request, status_code: int = 200, **values) -> HTMLResponse:
@@ -694,6 +730,7 @@ def my_page(request: Request):
     context = {
         "user": user,
         "is_admin": is_admin(user),
+        "quota": usage.snapshot(app.state.metered_engines) if is_admin(user) else [],
         "word_count": vocab.count(user.id),
         "sentence_count": saved_sentences.count(user.id),
     }

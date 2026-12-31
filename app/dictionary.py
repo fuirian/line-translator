@@ -18,7 +18,9 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from app.translation.azure import is_quota_exceeded
 from app.translation.base import TIMEOUT, TranslationError, Translator
+from app.usage import Meter
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +66,16 @@ class Meaning:
 
 class AzureDictionary:
     def __init__(
-        self, api_key: str, region: str | None = None, client: httpx.AsyncClient | None = None
+        self,
+        api_key: str,
+        region: str | None = None,
+        client: httpx.AsyncClient | None = None,
+        meter: Meter | None = None,
     ) -> None:
         self._api_key = api_key
         self._region = region
         self._client = client
+        self._meter = meter  # 번역과 같은 한도라 "azure"로 센다
 
     async def lookup(self, word: str, source_lang: str, target_lang: str) -> list[Sense]:
         """사전에 없으면 빈 목록. 영어가 아닌 짝은 부르지 않는다."""
@@ -89,7 +96,11 @@ class AzureDictionary:
             if self._client is None:
                 await client.aclose()
         if res.status_code != 200:
+            if self._meter and is_quota_exceeded(res):
+                await self._meter.exhausted("azure")
             raise TranslationError(f"사전을 찾지 못했어요. (azure {res.status_code})")
+        if self._meter:
+            await self._meter.used("azure", len(word))
         try:
             items = res.json()[0]["translations"]
             senses = [

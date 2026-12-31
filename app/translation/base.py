@@ -11,6 +11,8 @@ from typing import Protocol
 
 import httpx
 
+from app.usage import Meter
+
 TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 MAX_CONCURRENT_REQUESTS = 3
 
@@ -30,6 +32,13 @@ class TranslationError(Exception):
     def __init__(self, message: str, cooldown: int = COOLDOWN_SERVER) -> None:
         super().__init__(message)
         self.cooldown = cooldown
+
+
+class QuotaExceededError(TranslationError):
+    """이번 달 무료 한도를 다 썼다. 잠깐 몰린 요청(429)과 구분한다."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, COOLDOWN_QUOTA)
 
 
 @dataclass(frozen=True)
@@ -78,8 +87,9 @@ class HttpTranslator:
     max_texts = 50
     max_chars = 10_000
 
-    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(self, client: httpx.AsyncClient | None = None, meter: Meter | None = None) -> None:
         self._client = client
+        self._meter = meter
 
     async def translate(
         self, texts: list[str], target_lang: str, source_lang: str | None = None
@@ -102,7 +112,12 @@ class HttpTranslator:
                 except httpx.HTTPError as exc:
                     raise TranslationError("번역 서버에 연결하지 못했어요.") from exc
                 if res.status_code != 200:
-                    raise self.error_for(res)
+                    error = self.error_for(res)
+                    if self._meter and isinstance(error, QuotaExceededError):
+                        await self._meter.exhausted(self.name)
+                    raise error
+                if self._meter:
+                    await self._meter.used(self.name, sum(map(len, batch)))
                 try:
                     result = self.parse_detailed(res)
                 except (ValueError, KeyError, TypeError, IndexError) as exc:

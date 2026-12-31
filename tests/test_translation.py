@@ -8,7 +8,7 @@ from app.config import Settings
 from app.main import app
 from app.translation import FallbackTranslator, TranslationError, build_translator
 from app.translation.azure import AzureTranslator
-from app.translation.base import COOLDOWN_QUOTA, make_batches
+from app.translation.base import COOLDOWN_QUOTA, QuotaExceededError, make_batches
 from app.translation.deepl import FREE_URL, PRO_URL, DeepLTranslator
 from app.translation.google import GoogleTranslator
 
@@ -224,8 +224,14 @@ async def test_fallback_raises_when_all_engines_fail():
 
 
 async def test_single_engine_error_message_is_kept():
-    fallback = FallbackTranslator([Engine("deepl", TranslationError("DeepL 무료 번역 한도"))])
-    with pytest.raises(TranslationError, match="DeepL 무료 번역 한도"):
+    fallback = FallbackTranslator([Engine("deepl", TranslationError("DeepL 오류"))])
+    with pytest.raises(TranslationError, match="DeepL 오류"):
+        await fallback.translate(["hi"], "ko")
+
+
+async def test_users_do_not_see_quota_errors():
+    fallback = FallbackTranslator([Engine("deepl", QuotaExceededError("DeepL 무료 번역 한도"))])
+    with pytest.raises(TranslationError, match="쓸 수 있는 번역 엔진이 없어요"):
         await fallback.translate(["hi"], "ko")
 
 

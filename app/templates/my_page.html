@@ -25,6 +25,15 @@
       <span class="muted">저장 문장</span>
     </a>
   </div>
+  {% if quota %}
+  <h2>이번 달 무료 한도</h2>
+  <dl>
+    {% for item in quota %}
+    <dt>{{ {"azure": "Azure 번역", "deepl": "DeepL", "google": "Google 번역", "speech": "듣기"}[item.engine] }}</dt>
+    <dd>{% if item.level == "exhausted" %}다 썼어요{% else %}{{ item.percent }}% 사용{% if item.level == "warning" %} (얼마 안 남았어요){% endif %}{% endif %}</dd>
+    {% endfor %}
+  </dl>
+  {% endif %}
   <form method="post" action="{{ url_for('logout') }}">
     <button type="submit" class="link-button">로그아웃</button>
   </form>

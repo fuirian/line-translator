@@ -152,7 +152,7 @@ async def test_azure_request_and_errors():
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         speaker = AzureSpeaker("key", "koreacentral", client)
         assert await speaker.synthesize("こんにちは", "ja") == b"mp3"
-        for expected in ("한도", "키를 확인", "읽어줄 수 없어요"):
+        for expected in ("잠시 뒤에", "키를 확인", "읽어줄 수 없어요"):
             with pytest.raises(SpeechError, match=expected):
                 await speaker.synthesize("hi", "en")
     first = seen[0]
