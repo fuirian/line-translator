@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_speech.html" import listen_button, slow_button, speech_scripts with context %}
 {% from "_saved_list.html" import list_header, list_state, item_menu, item_links, memo_badge, pager with context %}
 
 {% block title %}단어장 · 한 줄 번역기{% endblock %}
@@ -19,6 +20,7 @@
     <input type="search" name="q" value="{{ q }}" placeholder="단어, 뜻, 메모 검색" aria-label="단어장 검색">
     <button type="submit">검색</button>
   </form>
+  {% if speech == "on" and page.items %}{{ slow_button() }}{% endif %}
   {% if q %}<p class="muted">"{{ q }}" 검색 결과 단어 {{ page.total }}개</p>{% endif %}
 
   {% if not page.items %}
@@ -39,7 +41,7 @@
     {% for item in page.items %}
     <li class="vocab-item card" data-item>
       <div class="item-main vocab-head" data-item-main>
-        <div><strong class="vocab-word"{% if item.lang %} lang="{{ item.lang }}"{% endif %}>{{ item.word }}</strong>{{ memo_badge(item) }}</div>
+        <div><strong class="vocab-word"{% if item.lang %} lang="{{ item.lang }}"{% endif %}>{{ item.word }}</strong>{% if speech and item.word is speakable %} {{ listen_button(url_for('vocab_speech', word_id=item.id), item.word ~ " 듣기") }}{% endif %}{{ memo_badge(item) }}</div>
         <span class="vocab-meaning">{{ item.meaning or "뜻 없음" }}</span>
       </div>
       {{ item_menu("수정", url_for('vocab_delete', word_id=item.id)) }}
@@ -70,4 +72,5 @@
 
 {% block scripts %}
 <script src="{{ asset_url(request, 'saved-list.js') }}" defer></script>
+{{ speech_scripts() }}
 {% endblock %}
