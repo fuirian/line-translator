@@ -14,7 +14,7 @@
     {% set path = request.url.path %}
     {% set menu = [('index', '번역'), ('sentences_page', '저장한 문장')] %}
     {% if request.state.user %}
-    {% set menu = menu + [('vocab_page', '단어장')] %}
+    {% set menu = [('index', '번역'), ('library_page', '라이브러리'), ('sentences_page', '저장한 문장'), ('vocab_page', '단어장')] %}
     {% endif %}
     <nav class="main-menu" aria-label="메뉴">
       {% for name, label in menu %}

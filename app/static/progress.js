@@ -1,5 +1,5 @@
 // 읽은 위치: 화면 위쪽 1/3 선을 지난 마지막 문장을 "지금 읽는 문장"으로 보고 N / 전체로 보여준다.
-// 화면에만 보이는 표시라 서버에 저장하지 않는다.
+// 화면에 보여주기만 한다. 라이브러리에 저장한 글의 위치 기록은 library.js가 한다.
 (() => {
   const box = document.querySelector("[data-reading-progress]");
   const lines = Array.from(document.querySelectorAll(".reader .lines .line"));
@@ -51,4 +51,13 @@
   window.addEventListener("resize", schedule);
   box.hidden = false;
   update();
+
+  // 라이브러리(library.js)가 읽은 위치를 기록하고 되돌아가는 데 쓴다.
+  window.readingProgress = {
+    currentIndex,
+    scrollTo(index) {
+      // scroll-margin-top(30vh) 덕분에 이 문장이 "지금 읽는 문장"이 된다
+      lines[Math.min(index, total - 1)].scrollIntoView({ block: "start" });
+    },
+  };
 })();
