@@ -785,6 +785,25 @@ async def sentence_save(request: Request, body: SentenceSaveRequest) -> JSONResp
     )
 
 
+@app.delete("/sentences")
+def sentence_unsave(
+    request: Request, link_id: str, sentence_index: int, with_note: bool = False
+) -> JSONResponse:
+    """번역 화면에서 ★를 다시 눌러 저장을 취소한다. 이미 지워졌어도 성공이다.
+
+    메모가 있으면 with_note로 확인받기 전에는 지우지 않고 409를 돌려준다.
+    """
+    user = request.state.user
+    if user is None:
+        return JSONResponse(
+            {"detail": SIGNUP_REQUIRED_SENTENCES, "signup_url": str(request.url_for("signup"))},
+            status_code=401,
+        )
+    if not saved_sentences.unsave(user.id, link_id, sentence_index, with_note):
+        return _json_error(409, "써 둔 메모가 있어요. 저장을 취소하면 메모도 지워져요.")
+    return JSONResponse({"saved": False})
+
+
 def _sentence_json(record, created: bool) -> dict:
     return {
         "id": record.id,

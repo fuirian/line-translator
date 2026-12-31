@@ -1,4 +1,5 @@
-// 번역 화면에서 문장 옆 ☆를 누르면 그 문장을 저장한다 (POST /sentences).
+// 번역 화면에서 문장 옆 ☆를 누르면 그 문장을 저장하고 (POST /sentences),
+// ★를 다시 누르면 저장을 취소한다 (DELETE /sentences). 메모가 있으면 지우기 전에 한 번 묻는다.
 // 저장과 권한 확인은 서버가 한다. 비회원에게는 가입 안내만 보여준다.
 (() => {
   const container = document.querySelector(".lines[data-sentence-url]");
@@ -39,10 +40,51 @@
     return [el("p", message || "가입하면 문장을 저장할 수 있어요."), links];
   }
 
-  function markSaved(button) {
-    button.classList.add("saved");
-    button.setAttribute("aria-pressed", "true");
-    button.textContent = "★";
+  function mark(button, saved) {
+    button.classList.toggle("saved", saved);
+    button.setAttribute("aria-pressed", String(saved));
+    button.title = saved ? "저장 취소" : "문장 저장";
+    button.textContent = saved ? "★" : "☆";
+  }
+
+  function askUnsave(button, message) {
+    const remove = el("button", "메모까지 지우기", { type: "button", class: "vocab-save" });
+    const keep = el("button", "그대로 두기", { type: "button", class: "unsave-keep" });
+    remove.addEventListener("click", () => unsave(button, true));
+    keep.addEventListener("click", () => {
+      toast.hidden = true;
+      button.focus({ preventScroll: true });
+    });
+    show(button, el("p", message), remove, keep);
+    keep.focus({ preventScroll: true });
+  }
+
+  async function unsave(button, withNote = false) {
+    const params = new URLSearchParams({
+      link_id: linkId,
+      sentence_index: button.closest(".line").dataset.index,
+      with_note: withNote,
+    });
+    button.disabled = true;
+    try {
+      const res = await fetch(`${sentenceUrl}?${params}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        show(button, ...signupNotice(data.detail));
+        return;
+      }
+      if (res.status === 409) {
+        askUnsave(button, data.detail);
+        return;
+      }
+      if (!res.ok) throw new Error(data.detail || "저장을 취소하지 못했어요.");
+      mark(button, false);
+      show(button, el("p", "저장을 취소했어요", { class: "muted" }));
+    } catch (err) {
+      show(button, el("p", err.message, { class: "error" }));
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function save(button) {
@@ -64,7 +106,7 @@
         return;
       }
       if (!res.ok) throw new Error(data.detail || "문장을 저장하지 못했어요.");
-      markSaved(button);
+      mark(button, true);
       // 저장하면서 번역한 문장이면 화면에도 채워 둔다.
       const translated = line.querySelector(".translated");
       if (translated && !translated.textContent.trim() && data.translation) {
@@ -84,7 +126,9 @@
 
   container.addEventListener("click", (event) => {
     const button = event.target.closest(".line-save");
-    if (button && container.contains(button)) save(button);
+    if (!button || !container.contains(button)) return;
+    if (button.classList.contains("saved")) unsave(button);
+    else save(button);
   });
   document.addEventListener("mousedown", (event) => {
     if (!toast.hidden && !toast.contains(event.target) && !event.target.closest(".line-save")) {
