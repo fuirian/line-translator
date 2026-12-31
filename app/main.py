@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -24,6 +24,7 @@ from app.fetcher import FetchError, fetch_html
 from app.library import LibraryError, LibraryStore
 from app.saved import SavedError, SavedSentenceStore
 from app.sentences import split_paragraphs
+from app.speech import MAX_SPEECH_CHARS, MEDIA_TYPE, AzureSpeaker, SpeechError, is_speakable
 from app.store import IMPORT_OWNER_PREFIX, Content, Link, LinkStore
 from app.translation import TranslationError, build_translator, translate_detailed
 from app.translation.azure import AzureTranslator
@@ -83,6 +84,7 @@ def host(url: str) -> str:
 
 templates.env.filters["kst_date"] = kst_date
 templates.env.filters["host"] = host
+templates.env.tests["speakable"] = is_speakable
 settings = get_settings()
 # 테스트에서 바꿔 끼울 수 있게 앱 상태에 둔다.
 app.state.fetch_html = fetch_html
@@ -98,6 +100,12 @@ app.state.aligner = (
 app.state.dictionary = (
     AzureDictionary(settings.azure_translator_key, settings.azure_translator_region)
     if settings.azure_translator_key
+    else None
+)
+# 읽어주기(유료 회원)는 음성 키와 지역이 모두 있을 때만 켠다
+app.state.speaker = (
+    AzureSpeaker(settings.azure_speech_key, settings.azure_speech_region)
+    if settings.azure_speech_key and settings.azure_speech_region
     else None
 )
 app.state.db = Database(settings.database_url)
@@ -364,6 +372,7 @@ async def link_detail(request: Request, link_id: str) -> HTMLResponse:
             "translations_enabled": app.state.translator is not None,
             "target_lang": target_lang,
             "logged_in": request.state.user is not None,
+            "speech": speech_mode(user),
             "saved": saved,
             "library_item": library_item,
         },
@@ -513,6 +522,82 @@ async def lookup_word(request: Request, link_id: str, body: LookupRequest) -> JS
     )
 
 
+# --- 읽어주기 (유료 회원 전용) ---
+
+# 원문은 바뀌지 않으니 받은 소리를 브라우저가 기억하게 한다 (다시 들어도 음성 한도를 안 쓴다).
+SPEECH_CACHE_CONTROL = f"private, max-age={60 * 60 * 24 * 30}"
+
+
+def speech_mode(user) -> str | None:
+    """듣기 버튼: "on"(유료 회원), "locked"(누르면 유료 안내), None(음성 키 없음)."""
+    if app.state.speaker is None:
+        return None
+    return "on" if user is not None and user.is_paid else "locked"
+
+
+def _speech_denied(request: Request) -> JSONResponse | None:
+    user = request.state.user
+    if user is None:
+        return _json_error(401, "로그인한 유료 회원만 들을 수 있어요.")
+    if not user.is_paid:
+        return _json_error(403, "유료 회원만 들을 수 있어요.")
+    if app.state.speaker is None:
+        return _json_error(503, "음성 API 키가 설정되지 않았어요.")
+    return None
+
+
+async def _speech_response(text: str, lang: str | None) -> Response:
+    if not is_speakable(text):
+        return _json_error(400, "읽을 글자가 없어요.")
+    if len(text) > MAX_SPEECH_CHARS:
+        return _json_error(400, f"문장이 너무 길어요. {MAX_SPEECH_CHARS:,}자까지 읽어줄 수 있어요.")
+    try:
+        sound = await app.state.speaker.synthesize(text, lang)
+    except SpeechError as exc:
+        return _json_error(502, str(exc))
+    return Response(sound, media_type=MEDIA_TYPE, headers={"Cache-Control": SPEECH_CACHE_CONTROL})
+
+
+@app.get("/links/{link_id}/sentences/{index}/speech", name="sentence_speech")
+async def sentence_speech(request: Request, link_id: str, index: int) -> Response:
+    """번역 화면의 원문 문장을 읽어준다. 본인 링크만."""
+    if denied := _speech_denied(request):
+        return denied
+    link = await run_in_threadpool(store.get, link_id, owner_of(request))
+    if link is None or link.content is None:
+        return _json_error(404, "링크를 찾을 수 없어요.")
+    sentences = link.content.sentences
+    if not 0 <= index < len(sentences):
+        return _json_error(400, "잘못된 문장 번호예요.")
+    return await _speech_response(sentences[index], link.content.lang)
+
+
+@app.get("/links/{link_id}/speech", name="word_speech")
+async def word_speech(request: Request, link_id: str, word: str = "") -> Response:
+    """번역 화면에서 드래그한 단어를 읽어준다. 원문 언어는 본인 링크에서 꺼낸다."""
+    if denied := _speech_denied(request):
+        return denied
+    link = await run_in_threadpool(store.get, link_id, owner_of(request))
+    if link is None or link.content is None:
+        return _json_error(404, "링크를 찾을 수 없어요.")
+    try:
+        word = clean_word(word)
+    except VocabError as exc:
+        return _json_error(400, str(exc))
+    return await _speech_response(word, link.content.lang)
+
+
+@app.get("/vocab/{word_id}/speech", name="vocab_speech")
+async def vocab_speech(request: Request, word_id: int) -> Response:
+    """단어장의 단어를 읽어준다. 본인 단어만."""
+    if denied := _speech_denied(request):
+        return denied
+    record = await run_in_threadpool(vocab.get, request.state.user.id, word_id)
+    if record is None:
+        return _json_error(404, "단어를 찾을 수 없어요.")
+    return await _speech_response(record.word, record.lang)
+
+
 # --- 단어장 (회원 전용) ---
 
 SIGNUP_REQUIRED = "가입하면 단어장을 쓸 수 있어요."
@@ -606,7 +691,7 @@ def vocab_page(request: Request, q: str = "", page: int = 1, memo: bool = False)
     if user is None:
         return templates.TemplateResponse(request, "vocab.html", {"page": None, "q": ""})
     result = vocab.list(user.id, q[:100], page, memo)
-    context = {"page": result, "q": q[:100], "memo": memo}
+    context = {"page": result, "q": q[:100], "memo": memo, "speech": speech_mode(user)}
     return templates.TemplateResponse(request, "vocab.html", context)
 
 

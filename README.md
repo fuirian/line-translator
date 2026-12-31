@@ -16,6 +16,7 @@
 | 라이브러리: 글을 모아두고 읽던 문장부터 이어 읽기 | | ✅ |
 | 저장한 문장: 원문과 번역을 함께 저장, 메모, 검색 | | ✅ |
 | 단어장: 단어와 뜻 저장, 메모, 검색 | | ✅ |
+| 듣기: 원문 문장과 단어를 읽어줌, 느리게 듣기 | | 유료 |
 
 앞뒤 문장을 고려하는 LLM 문맥 번역은 유료 회원 기능으로 계획하고 있고, 아직 만들지 않았어요.
 
@@ -86,6 +87,17 @@ uvicorn app.main:app --reload
 1. `.env.example`을 복사해 `.env`를 만들고 받은 키를 넣어요. `.env`는 커밋되지 않아요.
 2. 서버를 다시 켜면 읽고 있는 위치보다 조금 앞까지 번역을 미리 해두고, 문장을 누르면 바로 번역이 보여요. 키가 없으면 원문만 보여요.
 
+### 듣기 켜기 (유료 회원)
+
+1. [Azure Portal](https://portal.azure.com)에서 Speech(음성) 리소스를 Free F0으로 만들고, "키 및 엔드포인트"의 키와 지역을 `.env`의 `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`에 넣어요. 번역 키와는 다른 키예요. 무료 한도는 월 50만 자이고, 한자는 한 글자를 두 글자로 세요.
+2. 결제가 아직 없어서 유료 회원은 DB에서 직접 켜요. Neon의 **SQL Editor**에서 가입한 이메일로 실행하면 바로 적용돼요. 끄려면 `true`를 `false`로 바꿔요.
+
+   ```sql
+   UPDATE users SET is_paid = true WHERE email = '가입한 이메일';
+   ```
+
+무료 회원과 비회원에게는 자물쇠가 붙은 듣기 버튼이 보이고, 누르면 유료 회원 기능이라는 안내가 나와요. 키가 없으면 버튼이 아무에게도 안 보여요.
+
 번역해서 보여줄 언어는 `TRANSLATION_TARGET_LANG`으로 바꿀 수 있어요 (기본 `ko`).
 
 ### 테스트와 린트
@@ -114,7 +126,7 @@ docker run --rm -p 8000:8000 --env-file .env line-translator
 1. [Neon](https://neon.tech)에서 프로젝트를 만들어요. 지역은 **AWS Asia Pacific (Singapore)**. 대시보드의 **Connect**에서 "Connection pooling"을 끈 주소(`postgresql://...?sslmode=require`)를 복사해요.
 2. [Render](https://render.com)에서 **New → Blueprint** → 이 저장소를 골라요. `render.yaml`대로 서비스가 만들어지고, 비밀값 입력 칸이 나와요.
    - `DATABASE_URL`: 1번에서 복사한 Neon 주소
-   - `AZURE_TRANSLATOR_KEY`, `AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`: `.env`와 같은 값 (없는 건 비워 둬요)
+   - `AZURE_TRANSLATOR_KEY`, `AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`: `.env`와 같은 값 (없는 건 비워 둬요)
 3. 배포가 끝나면 `https://line-translator-xxxx.onrender.com` 주소가 나와요. 앱이 켜질 때 DB 테이블을 자동으로 만들어요.
 4. 그다음부터는 main에 머지하고 CI가 통과하면 자동으로 다시 배포돼요.
 

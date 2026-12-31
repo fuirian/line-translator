@@ -28,6 +28,7 @@
       form.hidden = true;
       return;
     }
+    if (event.target.closest("[data-speech-url]")) return; // 듣기 버튼은 카드를 여닫지 않는다
     // 글자를 고르는 중이면 접거나 펼치지 않는다.
     if (event.target.closest("[data-item-main]") && getSelection().isCollapsed) {
       fold.open = !fold.open;

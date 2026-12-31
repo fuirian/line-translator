@@ -103,6 +103,11 @@ class VocabStore:
                 return self.find(user_id, word), False
             return record, True
 
+    def get(self, user_id: int, word_id: int) -> VocabWord | None:
+        with self._get_db().session() as s:
+            record = s.get(VocabWord, word_id)
+            return record if record is not None and record.user_id == user_id else None
+
     def count(self, user_id: int) -> int:
         with self._get_db().session() as s:
             return s.scalar(select(func.count()).where(VocabWord.user_id == user_id)) or 0

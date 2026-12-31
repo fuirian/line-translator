@@ -1,0 +1,23 @@
+{# 듣기 버튼 조각. speech: "on"(유료 회원), "locked"(유료 안내만), None(음성 키 없음, 아무것도 안 그림) #}
+
+{% macro listen_button(url, label) %}
+<button type="button" class="listen{% if speech == 'locked' %} locked{% endif %}" data-speech-url="{{ url }}" data-state="idle" aria-label="{{ label }}{% if speech == 'locked' %} (유료 회원){% endif %}" title="듣기{% if speech == 'locked' %} (유료 회원){% endif %}"></button>
+{% endmacro %}
+
+{% macro slow_button() %}
+<div class="speech-bar"><button type="button" class="speech-slow" data-speech-slow aria-pressed="false">느리게 듣기</button></div>
+{% endmacro %}
+
+{# 무료 회원·비회원이 듣기 버튼을 누르면 보이는 안내. 결제가 생기면 여기에 결제 링크를 넣는다. #}
+{% macro speech_scripts() %}
+{% if speech == "locked" %}
+<template data-speech-locked>
+  <p><strong>듣기는 유료 회원 기능이에요</strong></p>
+  <p>원문 문장과 단어를 자연스러운 목소리로 읽어줘요. 결제는 아직 준비 중이에요.</p>
+  {% if not request.state.user %}<p class="muted">이미 유료 회원이라면 <a href="{{ url_for('login') }}">로그인</a>해 주세요.</p>{% endif %}
+</template>
+{% endif %}
+{% if speech %}
+<script src="{{ asset_url(request, 'speech.js') }}" defer></script>
+{% endif %}
+{% endmacro %}

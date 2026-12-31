@@ -20,5 +20,9 @@ services:
         sync: false
       - key: GOOGLE_TRANSLATE_API_KEY
         sync: false
+      - key: AZURE_SPEECH_KEY       # 읽어주기(유료 회원). 비우면 듣기 버튼이 안 나온다
+        sync: false
+      - key: AZURE_SPEECH_REGION
+        sync: false
       - key: TRANSLATION_TARGET_LANG
         value: ko

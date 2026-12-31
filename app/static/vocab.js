@@ -8,6 +8,7 @@
   if (!container) return;
 
   const { vocabUrl, vocabPage, linkId, signupUrl, loginUrl, alignUrl, lookupUrl } = container.dataset;
+  const { wordSpeechUrl } = container.dataset; // 음성 키가 있을 때만 있다
   const loggedIn = container.dataset.loggedIn === "true";
   const MAX_WORD = 100;
 
@@ -177,6 +178,7 @@
   }
 
   function close() {
+    window.lineSpeech?.stopIf(current?.listenButton);
     popup.hidden = true;
     popup.replaceChildren();
     clearMarks();
@@ -186,6 +188,14 @@
   function wordHeader(pick) {
     const head = el("p", "", { class: "vocab-popup-word" });
     head.append(el("strong", pick.word));
+    // 창 내용이 바뀌어도(뜻이 늦게 올 때) 듣던 상태가 이어지게 버튼은 한 번만 만든다.
+    if (wordSpeechUrl && window.lineSpeech) {
+      pick.listenButton ??= window.lineSpeech.createButton(
+        `${wordSpeechUrl}?${new URLSearchParams({ word: pick.word })}`,
+        `${pick.word} 듣기`,
+      );
+      head.append(" ", pick.listenButton);
+    }
     return head;
   }
 
@@ -249,6 +259,7 @@
 
   async function open(pick) {
     if (current?.key === pick.key) return;
+    window.lineSpeech?.stopIf(current?.listenButton);
     clearMarks();
     current = pick;
     showPick(pick, saveButton());

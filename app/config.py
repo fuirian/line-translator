@@ -20,6 +20,8 @@ class Settings:
     azure_translator_region: str | None = None
     deepl_api_key: str | None = None
     google_translate_api_key: str | None = None
+    azure_speech_key: str | None = None
+    azure_speech_region: str | None = None
     database_url: str = DEFAULT_DATABASE_URL
 
 
@@ -34,6 +36,8 @@ def get_settings() -> Settings:
         azure_translator_region=_env("AZURE_TRANSLATOR_REGION"),
         deepl_api_key=_env("DEEPL_API_KEY"),
         google_translate_api_key=_env("GOOGLE_TRANSLATE_API_KEY"),
+        azure_speech_key=_env("AZURE_SPEECH_KEY"),
+        azure_speech_region=_env("AZURE_SPEECH_REGION"),
         database_url=_normalize_db_url(_env("DATABASE_URL") or DEFAULT_DATABASE_URL),
     )
 

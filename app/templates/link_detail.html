@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_speech.html" import listen_button, slow_button, speech_scripts with context %}
 
 {% block title %}{{ content.title if content and content.title else "등록한 링크" }} · 한 줄 번역기{% endblock %}
 
@@ -56,12 +57,16 @@
   </div>
   <p class="error" role="alert" data-translate-error hidden></p>
   {% endif %}
+  {% if speech == "on" %}
+  {{ slow_button() }}
+  {% endif %}
 
   <div class="lines"
        {% if translations_enabled %}data-translate-url="{{ url_for('translate_sentences', link_id=link.id) }}"{% endif %}
        {% if translations_enabled %}data-align-url="{{ url_for('align_sentence', link_id=link.id) }}"{% endif %}
        data-vocab-url="{{ url_for('vocab_add') }}"
        data-lookup-url="{{ url_for('lookup_word', link_id=link.id) }}"
+       {% if speech %}data-word-speech-url="{{ url_for('word_speech', link_id=link.id) }}"{% endif %}
        data-vocab-page="{{ url_for('vocab_page') }}"
        data-sentence-url="{{ url_for('sentence_save') }}"
        data-sentences-page="{{ url_for('sentences_page') }}"
@@ -82,6 +87,9 @@
         <p class="original">{{ original }}</p>
         {% endif %}
       </div>
+      {% if speech and original is speakable %}
+      {{ listen_button(url_for('sentence_speech', link_id=link.id, index=i), (i + 1) ~ "번 문장 듣기") }}
+      {% endif %}
       {% set is_saved = i in saved %}
       <button type="button" class="line-save{% if is_saved %} saved{% endif %}" aria-pressed="{{ 'true' if is_saved else 'false' }}" aria-label="{{ i + 1 }}번 문장 저장" title="{{ '저장 취소' if is_saved else '문장 저장' }}">{{ "★" if is_saved else "☆" }}</button>
     </div>
@@ -108,6 +116,7 @@
 {% if content %}
 <script src="{{ asset_url(request, 'progress.js') }}" defer></script>
 <script src="{{ asset_url(request, 'library.js') }}" defer></script>
+{{ speech_scripts() }}
 <script src="{{ asset_url(request, 'vocab.js') }}" defer></script>
 <script src="{{ asset_url(request, 'sentences.js') }}" defer></script>
 {% endif %}
