@@ -108,6 +108,8 @@ app.state.speaker = (
     if settings.azure_speech_key and settings.azure_speech_region
     else None
 )
+# 관리자: 결제 없이 유료 기능을 모두 쓴다
+app.state.admin_emails = settings.admin_emails
 app.state.db = Database(settings.database_url)
 app.state.db.migrate()
 store = LinkStore(lambda: app.state.db)
@@ -522,6 +524,18 @@ async def lookup_word(request: Request, link_id: str, body: LookupRequest) -> JS
     )
 
 
+# --- 관리자와 유료 권한 ---
+
+
+def is_admin(user) -> bool:
+    return user is not None and user.email in app.state.admin_emails
+
+
+def has_paid_access(user) -> bool:
+    """유료 기능을 쓸 수 있는지. 유료 기능은 모두 이것으로 확인한다."""
+    return user is not None and (user.is_paid or is_admin(user))
+
+
 # --- 읽어주기 (유료 회원 전용) ---
 
 # 원문은 바뀌지 않으니 받은 소리를 브라우저가 기억하게 한다 (다시 들어도 음성 한도를 안 쓴다).
@@ -532,14 +546,14 @@ def speech_mode(user) -> str | None:
     """듣기 버튼: "on"(유료 회원), "locked"(누르면 유료 안내), None(음성 키 없음)."""
     if app.state.speaker is None:
         return None
-    return "on" if user is not None and user.is_paid else "locked"
+    return "on" if has_paid_access(user) else "locked"
 
 
 def _speech_denied(request: Request) -> JSONResponse | None:
     user = request.state.user
     if user is None:
         return _json_error(401, "로그인한 유료 회원만 들을 수 있어요.")
-    if not user.is_paid:
+    if not has_paid_access(user):
         return _json_error(403, "유료 회원만 들을 수 있어요.")
     if app.state.speaker is None:
         return _json_error(503, "음성 API 키가 설정되지 않았어요.")
@@ -679,6 +693,7 @@ def my_page(request: Request):
         return RedirectResponse(request.url_for("login"), status_code=303)
     context = {
         "user": user,
+        "is_admin": is_admin(user),
         "word_count": vocab.count(user.id),
         "sentence_count": saved_sentences.count(user.id),
     }
@@ -968,7 +983,7 @@ def signup(
     try:
         if password != password_confirm:
             raise auth.AuthError("비밀번호가 서로 달라요.")
-        user = auth.sign_up(app.state.db, email, password)
+        user = auth.sign_up(app.state.db, email, password, app.state.admin_emails)
     except auth.AuthError as exc:
         context = {"email": email, "error": str(exc)}
         return templates.TemplateResponse(request, "signup.html", context, status_code=400)

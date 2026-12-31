@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
@@ -49,9 +50,15 @@ def check_password(password: str) -> None:
         raise AuthError(f"비밀번호는 {MAX_PASSWORD_LENGTH}자 이하여야 해요.")
 
 
-def sign_up(db: Database, email: str, password: str) -> User:
+def sign_up(db: Database, email: str, password: str, reserved: Collection[str] = ()) -> User:
+    """reserved(관리자 이메일)로는 새로 가입할 수 없다.
+
+    이메일 인증이 없어서, 막지 않으면 남이 그 이메일로 가입해 관리자가 될 수 있다.
+    """
     email = normalize_email(email)
     check_password(password)
+    if email in reserved:  # 관리자 이메일인지 드러나지 않게 같은 메시지를 쓴다
+        raise AuthError("이미 가입된 이메일이에요.")
     with db.session() as s:
         if s.scalar(select(User).where(User.email == email)):
             raise AuthError("이미 가입된 이메일이에요.")

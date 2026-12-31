@@ -24,5 +24,7 @@ services:
         sync: false
       - key: AZURE_SPEECH_REGION
         sync: false
+      - key: ADMIN_EMAILS           # 관리자 이메일. 먼저 가입한 뒤에 넣는다
+        sync: false
       - key: TRANSLATION_TARGET_LANG
         value: ko

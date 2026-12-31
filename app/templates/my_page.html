@@ -8,6 +8,10 @@
   <dl>
     <dt>이메일</dt>
     <dd>{{ user.email }}</dd>
+    {% if is_admin %}
+    <dt>등급</dt>
+    <dd>관리자</dd>
+    {% endif %}
     <dt>가입일</dt>
     <dd>{{ user.created_at.year }}년 {{ user.created_at.month }}월 {{ user.created_at.day }}일</dd>
   </dl>

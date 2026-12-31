@@ -22,6 +22,7 @@ class Settings:
     google_translate_api_key: str | None = None
     azure_speech_key: str | None = None
     azure_speech_region: str | None = None
+    admin_emails: frozenset[str] = frozenset()
     database_url: str = DEFAULT_DATABASE_URL
 
 
@@ -38,8 +39,14 @@ def get_settings() -> Settings:
         google_translate_api_key=_env("GOOGLE_TRANSLATE_API_KEY"),
         azure_speech_key=_env("AZURE_SPEECH_KEY"),
         azure_speech_region=_env("AZURE_SPEECH_REGION"),
+        admin_emails=_parse_emails(_env("ADMIN_EMAILS")),
         database_url=_normalize_db_url(_env("DATABASE_URL") or DEFAULT_DATABASE_URL),
     )
+
+
+def _parse_emails(value: str | None) -> frozenset[str]:
+    """쉼표로 나눈 이메일. 가입할 때처럼 소문자로 맞춘다."""
+    return frozenset(e.strip().lower() for e in (value or "").split(",") if e.strip())
 
 
 def _normalize_db_url(url: str) -> str:
