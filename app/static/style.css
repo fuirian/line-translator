@@ -574,12 +574,10 @@ kbd {
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.95rem;
-  white-space: nowrap;
+  flex: none;
 }
 
-.logo-icon { width: 20px; height: 20px; flex: none; }
+.logo-icon { display: block; width: auto; height: 44px; }
 
 .main-menu { align-self: stretch; gap: 0; margin-left: 24px; }
 
@@ -669,7 +667,7 @@ kbd {
   margin: 36px auto 0;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 940px) {
   .site-header { flex-wrap: wrap; padding: 10px 16px 0; }
   .main-menu {
     order: 3;
@@ -682,6 +680,8 @@ kbd {
 }
 
 @media (max-width: 520px) {
+  .site-header { gap: 8px; }
+  .logo-icon { height: 36px; }
   .mobile-break { display: inline; }
   .hero h1 { font-size: 1.5rem; }
 }
