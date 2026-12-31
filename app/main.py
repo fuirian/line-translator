@@ -601,12 +601,13 @@ def my_page(request: Request):
 
 
 @app.get("/vocab", response_class=HTMLResponse, name="vocab_page")
-def vocab_page(request: Request, q: str = "", page: int = 1):
+def vocab_page(request: Request, q: str = "", page: int = 1, memo: bool = False):
     user = request.state.user
     if user is None:
         return templates.TemplateResponse(request, "vocab.html", {"page": None, "q": ""})
-    result = vocab.list(user.id, q[:100], page)
-    return templates.TemplateResponse(request, "vocab.html", {"page": result, "q": q[:100]})
+    result = vocab.list(user.id, q[:100], page, memo)
+    context = {"page": result, "q": q[:100], "memo": memo}
+    return templates.TemplateResponse(request, "vocab.html", context)
 
 
 @app.post("/vocab/{word_id}/edit", name="vocab_edit")
@@ -617,28 +618,30 @@ def vocab_edit(
     note: str = Form(""),
     q: str = Form(""),
     page: int = Form(1),
+    memo: bool = Form(False),
 ):
     user = request.state.user
     if user is None:
         return RedirectResponse(request.url_for("login"), status_code=303)
     if not vocab.update(user.id, word_id, meaning, note):
         raise HTTPException(status_code=404, detail="단어를 찾을 수 없어요.")
-    return _back_to_vocab(request, q, page)
+    return _back_to(request, "vocab_page", q, page, memo)
 
 
 @app.post("/vocab/{word_id}/delete", name="vocab_delete")
-def vocab_delete(request: Request, word_id: int, q: str = Form(""), page: int = Form(1)):
+def vocab_delete(
+    request: Request,
+    word_id: int,
+    q: str = Form(""),
+    page: int = Form(1),
+    memo: bool = Form(False),
+):
     user = request.state.user
     if user is None:
         return RedirectResponse(request.url_for("login"), status_code=303)
     if not vocab.delete(user.id, word_id):
         raise HTTPException(status_code=404, detail="단어를 찾을 수 없어요.")
-    return _back_to_vocab(request, q, page)
-
-
-def _back_to_vocab(request: Request, q: str, page: int) -> RedirectResponse:
-    url = request.url_for("vocab_page").include_query_params(q=q, page=page)
-    return RedirectResponse(url, status_code=303)
+    return _back_to(request, "vocab_page", q, page, memo)
 
 
 # --- 라이브러리 (회원 전용): 저장한 글과 이어 읽기 ---
@@ -792,12 +795,13 @@ def _sentence_json(record, created: bool) -> dict:
 
 
 @app.get("/sentences", response_class=HTMLResponse, name="sentences_page")
-def sentences_page(request: Request, q: str = "", page: int = 1):
+def sentences_page(request: Request, q: str = "", page: int = 1, memo: bool = False):
     user = request.state.user
     if user is None:
         return templates.TemplateResponse(request, "sentences.html", {"page": None, "q": ""})
-    result = saved_sentences.list(user.id, q[:100], page)
-    return templates.TemplateResponse(request, "sentences.html", {"page": result, "q": q[:100]})
+    result = saved_sentences.list(user.id, q[:100], page, memo)
+    context = {"page": result, "q": q[:100], "memo": memo}
+    return templates.TemplateResponse(request, "sentences.html", context)
 
 
 @app.post("/sentences/{sentence_id}/edit", name="sentence_edit")
@@ -807,27 +811,36 @@ def sentence_edit(
     note: str = Form(""),
     q: str = Form(""),
     page: int = Form(1),
+    memo: bool = Form(False),
 ):
     user = request.state.user
     if user is None:
         return RedirectResponse(request.url_for("login"), status_code=303)
     if not saved_sentences.update_note(user.id, sentence_id, note):
         raise HTTPException(status_code=404, detail="문장을 찾을 수 없어요.")
-    return _back_to(request, "sentences_page", q, page)
+    return _back_to(request, "sentences_page", q, page, memo)
 
 
 @app.post("/sentences/{sentence_id}/delete", name="sentence_delete")
-def sentence_delete(request: Request, sentence_id: int, q: str = Form(""), page: int = Form(1)):
+def sentence_delete(
+    request: Request,
+    sentence_id: int,
+    q: str = Form(""),
+    page: int = Form(1),
+    memo: bool = Form(False),
+):
     user = request.state.user
     if user is None:
         return RedirectResponse(request.url_for("login"), status_code=303)
     if not saved_sentences.delete(user.id, sentence_id):
         raise HTTPException(status_code=404, detail="문장을 찾을 수 없어요.")
-    return _back_to(request, "sentences_page", q, page)
+    return _back_to(request, "sentences_page", q, page, memo)
 
 
-def _back_to(request: Request, page_name: str, q: str, page: int) -> RedirectResponse:
+def _back_to(request: Request, page_name: str, q: str, page: int, memo: bool) -> RedirectResponse:
     url = request.url_for(page_name).include_query_params(q=q, page=page)
+    if memo:
+        url = url.include_query_params(memo=1)
     return RedirectResponse(url, status_code=303)
 
 

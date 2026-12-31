@@ -4,7 +4,7 @@
 
 {% block content %}
 <section class="vocab">
-  <h1>라이브러리</h1>
+  <h1>라이브러리{% if page is not none %} <span class="count" aria-label="글 {{ page.total }}개">{{ page.total }}</span>{% endif %}</h1>
   {% if page is none %}
   <div class="card notice">
     <p>가입하면 읽던 글을 라이브러리에 모아둘 수 있어요.</p>
@@ -12,10 +12,8 @@
     <a href="{{ url_for('signup') }}">회원가입</a> · <a href="{{ url_for('login') }}">로그인</a>
   </div>
   {% else %}
-  <p class="muted">글 {{ page.total }}개</p>
-
   {% if not page.items %}
-  <div class="card notice">
+  <div class="card notice empty">
     <p>아직 저장한 글이 없어요.</p>
     <p class="muted">번역 화면에서 제목 옆 "라이브러리에 저장"을 눌러 보세요.</p>
   </div>
@@ -35,7 +33,7 @@
       </div>
       <div class="vocab-actions">
         {% if item.url %}
-        <a class="secondary" href="{{ item.url }}" target="_blank" rel="noopener noreferrer nofollow">출처</a>
+        <a class="secondary" href="{{ item.url }}" target="_blank" rel="noopener noreferrer nofollow">출처 보기</a>
         {% endif %}
         <form method="post" action="{{ url_for('library_delete', link_id=item.link_id) }}">
           <input type="hidden" name="page" value="{{ page.page }}">

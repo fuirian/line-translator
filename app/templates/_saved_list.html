@@ -1,0 +1,65 @@
+{# 저장한 문장·단어장 목록이 같이 쓰는 조각. 쓰는 템플릿의 q, memo, page를 그대로 본다 (with context). #}
+
+{% macro page_url(route, q, memo, number=1) -%}
+{% set url = url_for(route).include_query_params(q=q, page=number) %}
+{{- url.include_query_params(memo=1) if memo else url -}}
+{%- endmacro %}
+
+{% macro list_header(title, unit, route) %}
+<div class="list-header">
+  <h1>{{ title }} <span class="count" aria-label="{{ unit }} {{ page.total }}개">{{ page.total }}</span></h1>
+  <nav class="memo-filter" aria-label="메모로 거르기">
+    <a href="{{ page_url(route, q, false) }}"{% if not memo %} aria-current="true"{% endif %}>전체</a>
+    <a href="{{ page_url(route, q, true) }}"{% if memo %} aria-current="true"{% endif %}>메모 있음</a>
+  </nav>
+</div>
+{% endmacro %}
+
+{# 수정·삭제한 뒤 보던 목록(검색어, 쪽, 메모 필터)으로 돌아오게 한다. #}
+{% macro list_state() %}
+<input type="hidden" name="q" value="{{ q }}">
+<input type="hidden" name="page" value="{{ page.page }}">
+{% if memo %}<input type="hidden" name="memo" value="1">{% endif %}
+{% endmacro %}
+
+{% macro item_menu(edit_label, delete_url) %}
+<details class="item-menu" data-item-menu>
+  <summary aria-label="더 보기" title="더 보기">⋯</summary>
+  <div class="item-menu-list">
+    <button type="button" data-item-edit>{{ edit_label }}</button>
+    <form method="post" action="{{ delete_url }}">
+      {{ list_state() }}
+      <button type="submit" class="danger">삭제</button>
+    </form>
+  </div>
+</details>
+{% endmacro %}
+
+{% macro item_links(item) %}
+{% if item.link_id or item.source_url %}
+<div class="vocab-actions">
+  {% if item.link_id %}
+  <a class="vocab-back" href="{{ url_for('link_detail', link_id=item.link_id) }}{% if item.sentence_index is not none %}#s{{ item.sentence_index + 1 }}{% endif %}">원문에서 보기</a>
+  {% endif %}
+  {% if item.source_url %}
+  <a class="secondary" href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer nofollow">출처 보기</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro memo_badge(item) %}{% if item.note %} <span class="memo-badge" role="img" aria-label="메모 있음" title="메모 있음"></span>{% endif %}{% endmacro %}
+
+{% macro pager(route) %}
+{% if page.pages > 1 %}
+<nav class="pager" aria-label="페이지">
+  {% if page.page > 1 %}
+  <a href="{{ page_url(route, q, memo, page.page - 1) }}">이전</a>
+  {% endif %}
+  <span class="muted">{{ page.page }} / {{ page.pages }}</span>
+  {% if page.page < page.pages %}
+  <a href="{{ page_url(route, q, memo, page.page + 1) }}">다음</a>
+  {% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

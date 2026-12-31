@@ -22,12 +22,36 @@
 
   function setOpen(line, open) {
     translationOf(line).hidden = !open;
+    if (open) clearLineError(line);
     line.querySelector(".original").setAttribute("aria-expanded", String(open));
   }
 
-  function showError(message) {
-    errorBox.textContent = message;
+  function retryButton(retry) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "retry-button";
+    button.textContent = "다시 시도";
+    button.addEventListener("click", retry);
+    return button;
+  }
+
+  // 제목·전체 번역 실패는 본문 위에, 문장 하나의 실패는 그 문장 카드 안에 보여준다.
+  function showError(message, retry) {
+    errorBox.replaceChildren(message, " ", retryButton(retry));
     errorBox.hidden = false;
+  }
+
+  function showLineError(line, message) {
+    clearLineError(line);
+    const box = document.createElement("p");
+    box.className = "line-error";
+    box.setAttribute("role", "alert");
+    box.append(message, " ", retryButton(() => toggleLine(line)));
+    line.querySelector(".line-body").append(box);
+  }
+
+  function clearLineError(line) {
+    line.querySelector(".line-error")?.remove();
   }
 
   function clearError() {
@@ -139,7 +163,7 @@
           try {
             await t.ensure();
           } catch (err) {
-            showError(err.message);
+            showError(err.message, t.toggle);
             return;
           } finally {
             box.classList.remove("loading");
@@ -183,12 +207,13 @@
       return;
     }
     clearError();
+    clearLineError(line);
     if (!hasTranslation(line)) {
       line.classList.add("loading");
       try {
         await ensureTranslated([line]);
       } catch (err) {
-        showError(err.message);
+        showLineError(line, err.message);
         return;
       } finally {
         line.classList.remove("loading");
@@ -210,7 +235,7 @@
     try {
       await Promise.all([ensureTranslated(lines), title?.ensure()]);
     } catch (err) {
-      showError(err.message);
+      showError(err.message, toggleAll);
     } finally {
       // 번역이 준비된 문장은 모두 보여준다
       lines.filter(hasTranslation).forEach((line) => setOpen(line, true));

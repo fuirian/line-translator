@@ -168,6 +168,9 @@ def test_list_search_edit_delete():
     page = c.get("/vocab", params={"q": "소설"}).text
     assert "여우, 교활한 사람" in page and "소설 1장" in page
 
+    memo = c.get("/vocab", params={"memo": 1}).text  # "메모 있음" 필터
+    assert "단어 1개" in memo and ">fox<" in memo and ">dog<" not in memo
+
     assert c.post(f"/vocab/{fox}/delete", follow_redirects=False).status_code == 303
     assert "단어 1개" in c.get("/vocab").text
 

@@ -3,16 +3,14 @@
 {% block title %}마이페이지 · 한 줄 번역기{% endblock %}
 
 {% block content %}
-<section class="vocab">
+<section class="my-page card">
   <h1>마이페이지</h1>
-  <div class="card my-account">
-    <dl>
-      <dt>이메일</dt>
-      <dd>{{ user.email }}</dd>
-      <dt>가입일</dt>
-      <dd>{{ user.created_at.year }}년 {{ user.created_at.month }}월 {{ user.created_at.day }}일</dd>
-    </dl>
-  </div>
+  <dl>
+    <dt>이메일</dt>
+    <dd>{{ user.email }}</dd>
+    <dt>가입일</dt>
+    <dd>{{ user.created_at.year }}년 {{ user.created_at.month }}월 {{ user.created_at.day }}일</dd>
+  </dl>
   <div class="my-stats">
     <a class="card my-stat" href="{{ url_for('vocab_page') }}">
       <span class="my-stat-number">{{ word_count }}</span>
