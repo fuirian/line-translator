@@ -547,6 +547,7 @@ span.original:focus-visible {
   text-decoration: none;
   cursor: grab;
 }
+.bookmarklet-hint { margin: 0; color: var(--accent); font-weight: 600; }
 .bookmarklet-code {
   display: block;
   width: 100%;
