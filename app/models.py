@@ -136,3 +136,15 @@ class LibraryItem(Base):
     sentence_count: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     last_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ApiUsage(Base):
+    """번역·음성 엔진의 달별 사용 글자 수. 사용자나 글 내용은 남기지 않는다."""
+
+    __tablename__ = "api_usage"
+
+    engine: Mapped[str] = mapped_column(String(16), primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)  # "2027-01" (UTC)
+    chars: Mapped[int] = mapped_column(Integer, default=0)
+    # 엔진이 한도를 다 썼다고 답한 시각
+    exhausted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

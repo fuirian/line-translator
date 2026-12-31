@@ -1306,6 +1306,8 @@ kbd {
 .my-page { max-width: 480px; margin: 32px auto 0; padding: 32px; }
 .my-page.card { border-radius: 18px; }
 .my-page h1 { margin-top: 0; margin-bottom: 16px; font-size: 1.5rem; }
+.my-page h2 { margin: 24px 0 12px; font-size: 1rem; }
+.my-page form { margin-top: 16px; }
 .my-page dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 0.875rem; }
 .my-page dt { color: var(--muted); }
 .my-page dd { margin: 0; overflow-wrap: anywhere; }

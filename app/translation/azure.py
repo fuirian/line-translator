@@ -12,12 +12,12 @@ from __future__ import annotations
 import httpx
 
 from app.translation.base import (
-    COOLDOWN_QUOTA,
     HttpTranslator,
+    QuotaExceededError,
     Translated,
-    TranslationError,
     common_error,
 )
+from app.usage import Meter
 
 URL = "https://api.cognitive.microsofttranslator.com/translate"
 
@@ -28,9 +28,13 @@ class AzureTranslator(HttpTranslator):
     max_chars = 10_000
 
     def __init__(
-        self, api_key: str, region: str | None = None, client: httpx.AsyncClient | None = None
+        self,
+        api_key: str,
+        region: str | None = None,
+        client: httpx.AsyncClient | None = None,
+        meter: Meter | None = None,
     ) -> None:
-        super().__init__(client)
+        super().__init__(client, meter)
         self._api_key = api_key
         self._region = region
 
@@ -63,10 +67,19 @@ class AzureTranslator(HttpTranslator):
         return result
 
     def error_for(self, res):
-        code = _error_code(res)
-        if code == 403001:
-            return TranslationError("Azure 무료 번역 한도를 다 썼어요.", COOLDOWN_QUOTA)
+        if is_quota_exceeded(res):
+            return QuotaExceededError("Azure 무료 번역 한도를 다 썼어요.")
         return common_error(res.status_code, self.name)
+
+
+def is_quota_exceeded(res: httpx.Response) -> bool:
+    """이번 달 한도를 다 썼다는 응답인지. 1분 제한(429)이나 키 오류(401, 403)와 구분한다.
+
+    문서의 403001 말고 "Out of call volume quota ..." 문구로 올 때도 있다.
+    """
+    if res.status_code not in (403, 429):
+        return False
+    return _error_code(res) == 403001 or "out of call volume quota" in res.text.lower()
 
 
 def _error_code(res: httpx.Response) -> int | None:

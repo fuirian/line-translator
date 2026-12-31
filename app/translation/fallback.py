@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Callable
 
-from app.translation.base import Translated, TranslationError, Translator
+from app.translation.base import QuotaExceededError, Translated, TranslationError, Translator
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,9 @@ class FallbackTranslator:
                 logger.warning("번역 엔진 %s 실패: %s", engine.name, exc)
                 self._resting_until[engine.name] = self._clock() + exc.cooldown
                 last_error = exc
-        if last_error is not None and len(self.engines) == 1:
+        # 한도 상태는 관리자만 안다. 이용자에게는 아래의 일반 안내를 보여준다.
+        quota = isinstance(last_error, QuotaExceededError)
+        if last_error is not None and len(self.engines) == 1 and not quota:
             raise last_error
         raise TranslationError(
             "지금은 쓸 수 있는 번역 엔진이 없어요. 잠시 뒤에 다시 시도해 주세요."

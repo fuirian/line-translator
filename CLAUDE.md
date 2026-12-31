@@ -49,6 +49,7 @@
 | 관리자 | 환경 변수 `ADMIN_EMAILS`(쉼표로 구분)의 이메일로 가입한 회원. 결제 없이 유료 기능을 모두 쓰고, 마이페이지에 "등급: 관리자"가 보인다. 유료 기능은 `is_paid`를 직접 보지 말고 `has_paid_access(user)`(`app/main.py`)로 확인한다. 이메일 인증이 없어서 이 이메일로는 새로 가입할 수 없게 막으므로, 가입을 먼저 하고 변수를 넣는다. 관리자 이메일은 코드·테스트·문서에 적지 않는다 |
 | 결제 | TBD |
 | 기계번역 API | Azure Translator(기본, 무료 월 200만 자) → DeepL(월 50만 자) → Google Cloud Translation(월 50만 자) 순서. 키는 `.env` (`AZURE_TRANSLATOR_KEY`/`AZURE_TRANSLATOR_REGION`, `DEEPL_API_KEY`, `GOOGLE_TRANSLATE_API_KEY`). 키 있는 엔진만 쓰고, 한도 초과·오류면 다음 엔진(`FallbackTranslator`). 키가 하나도 없으면 원문만 표시 |
+| 한도 알림 | `app/usage.py`, 테이블 `api_usage`. 번역·사전·음성 엔진이 처리한 글자 수를 엔진·달(UTC)별로 세고, 엔진이 한도 초과로 답하면(`QuotaExceededError`) 시각을 남긴다. 사용량은 관리자만 본다: 마이페이지의 "이번 달 무료 한도"와 `GET /status/quota`(관리자 로그인 또는 `Authorization: Bearer` 토큰, 아니면 404. 토큰의 SHA-256은 `QUOTA_TOKEN_SHA256`, 배포 값은 `render.yaml`). 이용자에게는 한도 이야기를 하지 않고 일반 오류 안내만 보여준다. 외부의 정기 확인이 이 주소를 읽어 알린다. 새 엔진을 붙이면 `meter`를 넘기고 `MONTHLY_LIMITS`에 한도를 적는다. 사용자별 한도는 없다 |
 | 번역 구조 | 번역은 숨김이 기본이다. `reader.js`가 화면에 보이는 문장과 화면 1.5개 아래까지만 30문장씩 미리 번역해 두고(스크롤하면 앞쪽을 계속 번역), 문장을 누르면 바로 보여준다. 끝까지 안 읽은 긴 글은 아래쪽을 번역하지 않는다. 화면은 문장마다 흰 카드(번호 동그라미, 번역은 구분선 아래, 번역이 열리면 ☆는 카드 오른쪽 아래), 위에 ★ 안내 줄과 "전체 번역 보기". 읽은 위치(`progress.js`, 화면 위 1/3 선을 지난 마지막 문장을 N / 전체 문장으로, 라이브러리에 저장한 글만 위치를 기록)는 넓은 화면(1100px 이상)에서 본문 왼쪽 카드(막대·그림 `reading.svg`), 좁은 화면에서 아래 가운데 바. 아직 안 된 문장을 누르면 그 문장을 먼저 번역한다 (`POST /links/{id}/translations`). 실패하면 그 카드 안에 이유와 "다시 시도" 버튼. 글 제목도 문장처럼 누르면 번역이 열린다(번역은 제목 아래, "전체 번역 보기"에 포함, 화면을 열면 바로 미리 번역). `POST /links/{id}/title-translation`, 번역 표에 문장 번호 -1(`TITLE_INDEX`)로 저장. 제목은 단어장·☆·읽은 위치에 들어가지 않는다. `app/translation/`의 `Translator` 인터페이스. 번역 결과를 **사용자끼리 공유하는 캐시는 두지 않는다** (번역본 재배포가 될 수 있음). 번역은 링크별로 저장하고, 링크는 등록한 방문자(쿠키 `lt_visitor`)만 볼 수 있다. 다른 브라우저(예: 카카오톡 → 사파리)에서 주소를 열면 내용 대신 "이 브라우저에서 열기" 화면(`open_elsewhere.html`)이 나오고, 누르면 `POST /links/{id}/copy`가 주소·본문만 그 브라우저의 새 링크로 복사한다(`links.copied_from`, 번역은 복사하지 않고 새로 함, 같은 사람이 다시 열면 그 복사본으로). 링크 미리 보기 봇이 GET으로 복사본을 만들지 않게 복사는 POST로만. 주소로 연 페이지의 오류는 JSON이 아니라 한국어 안내 화면(`error.html`), API 오류는 `charset=utf-8` JSON 대상 언어는 매개변수 (`TRANSLATION_TARGET_LANG`, 기본 ko). 원문 언어는 엔진이 자동 감지 |
 | LLM 제공자 | TBD (유료 문맥 번역. `Translator` 인터페이스에 엔진으로 추가) |
 | 디자인 | 색·여백·글꼴·카드 모양은 피그마를 따르고, 메뉴·로고·기능이 다르면 지금 사이트가 우선. 색은 `style.css`의 변수(`--accent` 파랑, `--primary` 검정 버튼)를 쓴다. 글꼴은 Pretendard (jsDelivr CDN) |
@@ -64,13 +65,14 @@
 - `app/sentences.py`: 문장 분리 (중국어·일본어는 。！？ 기준도 처리)
 - `app/translation/`: 번역 엔진 인터페이스(`base.py`), Azure·DeepL·Google 엔진, 예비 엔진 전환(`fallback.py`)
 - `app/config.py`: 환경 변수 (`.env`)
-- `app/db.py`, `app/models.py`: DB 연결과 테이블 (User, AuthSession, LinkRecord, TranslationRecord, VocabWord, SavedSentence, LibraryItem)
+- `app/db.py`, `app/models.py`: DB 연결과 테이블 (User, AuthSession, LinkRecord, TranslationRecord, VocabWord, SavedSentence, LibraryItem, ApiUsage)
 - `app/auth.py`: 회원가입, 로그인, 세션
 - `app/store.py`: 링크·본문·번역 저장소 (DB)
 - `app/vocab.py`: 회원 단어장 저장소 (DB)
 - `app/saved.py`: 회원 저장 문장 저장소 (DB)
 - `app/library.py`: 회원 라이브러리(저장한 글, 읽은 위치) 저장소 (DB)
 - `app/speech.py`: 원문 읽어주기 (Azure Speech)
+- `app/usage.py`: 엔진별 이번 달 사용량과 한도 상태 (DB)
 - `app/dictionary.py`: 단어 뜻 찾기 (Azure 사전 → 번역 엔진)
 - `migrations/`, `alembic.ini`: DB 마이그레이션
 - `docker-compose.yml`: 로컬 PostgreSQL (+ 앱)

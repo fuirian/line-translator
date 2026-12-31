@@ -23,6 +23,7 @@ class Settings:
     azure_speech_key: str | None = None
     azure_speech_region: str | None = None
     admin_emails: frozenset[str] = frozenset()
+    quota_token_sha256: str | None = None
     database_url: str = DEFAULT_DATABASE_URL
 
 
@@ -40,6 +41,7 @@ def get_settings() -> Settings:
         azure_speech_key=_env("AZURE_SPEECH_KEY"),
         azure_speech_region=_env("AZURE_SPEECH_REGION"),
         admin_emails=_parse_emails(_env("ADMIN_EMAILS")),
+        quota_token_sha256=_env("QUOTA_TOKEN_SHA256"),
         database_url=_normalize_db_url(_env("DATABASE_URL") or DEFAULT_DATABASE_URL),
     )
 

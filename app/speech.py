@@ -14,6 +14,9 @@ from xml.sax.saxutils import escape
 
 import httpx
 
+from app.translation.azure import is_quota_exceeded
+from app.usage import Meter
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT = httpx.Timeout(30.0, connect=5.0)
@@ -46,6 +49,7 @@ MULTILINGUAL_VOICE = "en-US-AvaMultilingualNeural"
 
 # XML에 넣을 수 없는 글자 (제어 문자, 짝 없는 서로게이트 등)
 _INVALID_XML = re.compile(r"[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
 
 
 class SpeechError(Exception):
@@ -61,6 +65,11 @@ class Speaker(Protocol):
 def is_speakable(text: str) -> bool:
     """읽을 글자가 있는지. "***" 같은 구분선은 읽지 않는다."""
     return any(ch.isalnum() for ch in text)
+
+
+def billed_chars(text: str) -> int:
+    """요금 기준 글자 수: 한자는 두 글자로 센다."""
+    return len(text) + len(_HAN.findall(text))
 
 
 def voice_for(lang: str | None) -> str:
@@ -79,10 +88,17 @@ def build_ssml(text: str, voice: str) -> str:
 
 
 class AzureSpeaker:
-    def __init__(self, api_key: str, region: str, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        region: str,
+        client: httpx.AsyncClient | None = None,
+        meter: Meter | None = None,
+    ) -> None:
         self._api_key = api_key
         self._url = f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1"
         self._client = client
+        self._meter = meter
 
     async def synthesize(self, text: str, lang: str | None) -> bytes:
         headers = {
@@ -102,7 +118,11 @@ class AzureSpeaker:
                 await client.aclose()
         if res.status_code != 200:
             logger.warning("음성 만들기 실패: azure %s %s", res.status_code, res.text[:200])
+            if self._meter and is_quota_exceeded(res):
+                await self._meter.exhausted("speech")
             raise SpeechError(_message_for(res.status_code))
+        if self._meter:
+            await self._meter.used("speech", billed_chars(text))
         if not res.content:  # 목소리가 읽을 수 없는 언어면 빈 소리가 온다
             raise SpeechError("이 글은 읽어줄 수 없어요.")
         return res.content
@@ -110,7 +130,7 @@ class AzureSpeaker:
 
 def _message_for(status: int) -> str:
     if status == 429:
-        return "지금은 들을 수 없어요. 요청이 많거나 이번 달 한도를 다 썼을 수 있어요."
+        return "지금은 들을 수 없어요. 잠시 뒤에 다시 시도해 주세요."
     if status in (401, 403):
         return "음성 API 키를 확인해 주세요."
     return f"소리를 만들지 못했어요. (azure {status})"

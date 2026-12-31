@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import httpx
 
-from app.translation.base import COOLDOWN_QUOTA, HttpTranslator, TranslationError, common_error
+from app.translation.base import HttpTranslator, QuotaExceededError, common_error
+from app.usage import Meter
 
 FREE_URL = "https://api-free.deepl.com/v2/translate"
 PRO_URL = "https://api.deepl.com/v2/translate"
@@ -19,8 +20,10 @@ class DeepLTranslator(HttpTranslator):
     max_texts = 50
     max_chars = 30_000  # 요청 본문 128KiB 제한보다 넉넉히 작게
 
-    def __init__(self, api_key: str, client: httpx.AsyncClient | None = None) -> None:
-        super().__init__(client)
+    def __init__(
+        self, api_key: str, client: httpx.AsyncClient | None = None, meter: Meter | None = None
+    ) -> None:
+        super().__init__(client, meter)
         self._api_key = api_key
         self._url = FREE_URL if api_key.endswith(":fx") else PRO_URL
 
@@ -39,7 +42,7 @@ class DeepLTranslator(HttpTranslator):
 
     def error_for(self, res):
         if res.status_code == 456:
-            return TranslationError("DeepL 무료 번역 한도를 다 썼어요.", COOLDOWN_QUOTA)
+            return QuotaExceededError("DeepL 무료 번역 한도를 다 썼어요.")
         return common_error(res.status_code, self.name)
 
 

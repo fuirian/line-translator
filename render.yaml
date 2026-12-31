@@ -26,5 +26,7 @@ services:
         sync: false
       - key: ADMIN_EMAILS           # 관리자 이메일. 먼저 가입한 뒤에 넣는다
         sync: false
+      - key: QUOTA_TOKEN_SHA256     # /status/quota 토큰의 SHA-256. 무작위 토큰의 해시라 공개돼도 된다
+        value: 204bb5669495a8b28313e697bd8e5dac1a1379b0c164fd93c339121e5da2b46c
       - key: TRANSLATION_TARGET_LANG
         value: ko
